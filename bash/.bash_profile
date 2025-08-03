@@ -6,9 +6,7 @@ fi
 
 # User specific environment and startup programs
 
-PATH=$PATH:$HOME/.local/bin:$HOME/bin
-
-export PATH
+export PATH=$PATH:$HOME/.local/bin:$HOME/bin
 
 . "$HOME/.cargo/env"
 
