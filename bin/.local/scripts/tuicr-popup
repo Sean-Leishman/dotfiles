@@ -22,7 +22,11 @@ if ! in_repo; then
   tmux display-popup -E -w 50% -h 60% -d "$PWD" ${TMUX_PANE:+-t "$TMUX_PANE"} \
     "fzf --prompt='review repo> ' <'$list' >'$pick'" || true
   repo=$(<"$pick"); rm -f "$pick" "$list"
-  [[ -n "$repo" ]] || exit 0
+  if [[ -z "$repo" ]]; then  # picker dismissed: record it, it is a sign the picker is in the way
+    mkdir -p "${XDG_DATA_HOME:-$HOME/.local/share}/tuicr-popup" 2>/dev/null &&
+      printf '%s\t%s\t%s\n' "$(date '+%F %H:%M')" "$PWD" "picker-cancelled" >>"${XDG_DATA_HOME:-$HOME/.local/share}/tuicr-popup/usage.log" || true
+    exit 0
+  fi
   cd "$repo"
 fi
 
