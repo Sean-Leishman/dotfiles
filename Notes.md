@@ -2,6 +2,13 @@
 
 Running log of decisions made in this repo. Newest first.
 
+### 2026-11-28 — tuicr: agent replies, correct session for clearing
+
+- Agents reply inside tuicr: the delivered prompt gives a `tuicr review add ... --username "agent: <model>"` command per comment. The launcher now builds the prompt from the saved session (not the export) and skips `agent:` authors, so replies are never sent back.
+- After delivery only the delivered human comments are deleted (`review delete` per id), not `clearc`, so agent replies stay visible. Since the original is gone, replies start by quoting it.
+- Bug fixed: the `tuicr-session:` slug on stderr is printed at startup, before the commit picker; picking a commit switches session, so the launcher was clearing the wrong one and comments got resent. Slug now comes from the export's `## Session:` line, else the repo's session updated since launch, else stderr.
+- In tuicr, `R` marks a hunk reviewed and hides it with its comments; `R` again unhides.
+
 ### 2026-11-19 — tuicr review workflow, agenmux, opencode plugins
 
 **What was built**
