@@ -36,8 +36,9 @@ cd "$(jj root --ignore-working-copy 2>/dev/null || git rev-parse --show-toplevel
 
 # Default: uncommitted changes; if the working copy is clean (agent already committed), tuicr's commit picker.
 if ! (($#)) && dirty; then set -- -w; fi
-out=$(mktemp) err=$(mktemp)
-trap 'rm -f "$out" "$err"' EXIT
+out=$(mktemp) err=$(mktemp) comments=$(mktemp)
+trap 'rm -f "$out" "$err" "$comments"' EXIT
+start=$(date -u +%FT%T)
 
 # Absolute tuicr path: the window inherits the tmux server's PATH, not ours.
 # -a -t window: open next to the agent's window, in its session.
@@ -48,20 +49,35 @@ pane=$(tmux new-window -P -F '#{pane_id}' -n tuicr -c "$PWD" -a -t "$win" \
 # ponytail: poll until the pane is gone (covers quit, crash and kill-window alike)
 while tmux list-panes -a -F '#{pane_id}' | grep -qx "$pane"; do sleep 0.5; done
 
-# tuicr only exports on :wq / :x / ZZ / y. After a plain :q the comments are still saved in the
-# session it names on stderr, so read them from there instead of reporting an empty review.
-slug=$(sed -n 's/^tuicr-session: //p' "$err")
-if [[ ! -s "$out" ]]; then
-  if [[ -n "$slug" ]]; then
-    # tuicr names a session even when it never saved one (nothing commented): that is "no comments".
-    { "$tuicr" review comments --session "$slug" 2>/dev/null || echo '[]'; } | jq -r '
-      if length == 0 then empty else
-        "I reviewed your code and have the following comments. Please address them.\n",
-        (to_entries[] | "\(.key + 1). `\(.value.location)` - \(.value.content)")
-      end' >"$out"
-  else
-    msg=$(grep -v '^tuicr-' "$err" | head -1 || true)   # e.g. "Error: No changes to review"
-  fi
+# Which session holds the comments. The stderr slug is the one tuicr opened with, and picking a
+# commit from the picker switches session, so it is the last resort. The export (:wq / :x / ZZ / y)
+# names the final session; after a plain :q, take this repo's session saved most recently since launch.
+slug=$(sed -n 's/^## Session: //p' "$out" | head -1)
+[[ -n "$slug" ]] || slug=$("$tuicr" review list 2>/dev/null | jq -r --arg t "$start" \
+  '[.[] | select(.updated_at >= $t)] | max_by(.updated_at) | .slug // empty' || true)
+[[ -n "$slug" ]] || slug=$(sed -n 's/^tuicr-session: //p' "$err")
+
+# Build the prompt from the saved session, not the export, so agent replies (author "agent: ...")
+# are not sent back to the agent. tuicr names a session even when it never saved one: "no comments".
+: >"$out"
+if [[ -n "$slug" ]]; then
+  "$tuicr" review comments --session "$slug" 2>/dev/null |
+    jq '[.[] | select((.author // "user") | startswith("agent:") | not)]' >"$comments" || echo '[]' >"$comments"
+  jq -r --arg slug "$slug" --arg repo "$PWD" '
+    def reply: "tuicr review add --repo \($repo | @sh) --session \($slug | @sh)"
+      + (if .path then " --target-file \(.path | @sh)" else "" end)
+      + (if .start_line then " --line \(.start_line)" else "" end)
+      + (if .end_line and .end_line != .start_line then " --end-line \(.end_line)" else "" end)
+      + (if .start_line and .side == "old" then " --side old" else "" end)
+      + " --username \"agent: <your model name>\" \"<answer>\"";
+    if length == 0 then empty else
+      "I reviewed your code in tuicr and have the following comments. Please address them.\n",
+      (to_entries[] | "\(.key + 1). `\(.value.location // "review")` - \(.value.content)\n   reply: `\(.value | reply)`"),
+      "\nAnswer here, and also post each answer back into tuicr with its reply command so it sits next to the comment.",
+      "My comments are cleared once sent, so start each answer with a short quote of the comment it answers."
+    end' "$comments" >"$out"
+else
+  msg=$(grep -v '^tuicr-' "$err" | head -1 || true)   # e.g. "Error: No changes to review"
 fi
 none="tuicr: ${msg:-no review comments}"
 
@@ -82,8 +98,13 @@ fi
   printf '%s\t%s\t%s\n' "$(date '+%F %H:%M')" "$PWD" "$outcome" >>"${XDG_DATA_HOME:-$HOME/.local/share}/tuicr-popup/usage.log"
 } 2>/dev/null || true
 
-# Comments are about to be delivered: clear them so the next round starts clean (review marks are kept).
-if [[ -s "$out" && -n "$slug" ]]; then "$tuicr" review clearc --session "$slug" &>/dev/null || true; fi
+# Comments are about to be delivered: delete just those, so the next round starts clean while
+# agent replies and review marks stay.
+if [[ -s "$out" ]]; then
+  jq -r '.[].id' "$comments" | while read -r id; do
+    "$tuicr" review delete --session "$slug" --comment-id "$id" &>/dev/null || true
+  done
+fi
 
 if [[ -n "${TUICR_PASTE:-}" ]]; then
   # Keybinding mode: paste the review into the pane we were launched from (no Enter; you send it).
