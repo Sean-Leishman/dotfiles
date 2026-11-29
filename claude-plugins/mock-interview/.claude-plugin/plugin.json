@@ -1,0 +1,5 @@
+{
+  "name": "mock-interview",
+  "version": "0.1.0",
+  "description": "Self-service mock technical interviews modelled on Jane Street, HRT and Citadel SWE rounds, plus a reversed format where Claude plays the candidate."
+}
