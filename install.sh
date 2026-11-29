@@ -36,9 +36,9 @@ done
 if [ -n "${STOW_FOLDERS:-}" ]; then
   IFS=',' read -r -a STOWED_FOLDERS <<< "$STOW_FOLDERS"
 elif [ "$SERVER" -eq 1 ]; then
-  STOWED_FOLDERS=(bash profile zsh git jj nvim tmux oh-my-posh gdb bin opencode)
+  STOWED_FOLDERS=(bash profile zsh git jj nvim tmux oh-my-posh gdb bin opencode tuicr)
 else
-  STOWED_FOLDERS=(bash profile zsh git jj nvim tmux oh-my-posh gdb hypr waybar alacritty rofi walker waypaper bin opencode)
+  STOWED_FOLDERS=(bash profile zsh git jj nvim tmux oh-my-posh gdb hypr waybar alacritty rofi walker waypaper bin opencode tuicr)
 fi
 
 # The subset of packages/<distro>.txt worth having with no display attached.

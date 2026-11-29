@@ -1,0 +1,8 @@
+# tuicr (diff review TUI; launched by ~/.local/scripts/tuicr-popup)
+#
+# Pinned rather than left on `appearance = "system"`: inside tmux, and over SSH on another
+# host, tuicr's guess at light vs dark can disagree with the terminal it actually draws on,
+# and with a transparent background the host's colours bleed through and text goes unreadable.
+# Painting tuicr's own background makes the theme self-contained on any host.
+theme = "catppuccin-mocha"        # closest bundled match to the Embark palette (#1e1c31)
+transparent_background = false
