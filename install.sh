@@ -283,6 +283,26 @@ install_claude_plugins() {
     || warn "Claude Code mod install failed; run: claude plugin marketplace add $DOTFILES_DIR/claude-plugins && claude plugin install tuicr@dotfiles"
 }
 
+# Claude Code's fullscreen renderer on every host. Unset, Claude Code picks the renderer per
+# setup, so one box gets fullscreen and another classic. Merged into the existing settings.json
+# rather than stowed: Claude Code rewrites that file itself (permissions, /tui, /config), which
+# would replace a stowed symlink with a plain copy.
+configure_claude_settings() {
+  command -v claude >/dev/null || return 0
+  command -v jq >/dev/null || { warn "jq not found; set \"tui\": \"fullscreen\" in ~/.claude/settings.json by hand"; return 0; }
+  local f="$HOME/.claude/settings.json" tmp
+  mkdir -p "$HOME/.claude"
+  [ -s "$f" ] || echo '{}' >"$f"
+  tmp=$(mktemp)
+  if jq '.tui = "fullscreen"' "$f" >"$tmp"; then
+    mv "$tmp" "$f"
+    log "Claude Code: tui = fullscreen"
+  else
+    rm -f "$tmp"
+    warn "~/.claude/settings.json is not valid JSON; left it alone (set \"tui\": \"fullscreen\" by hand)"
+  fi
+}
+
 # Pull in submodules (the nvim config lives in its own repo). Harmless if the
 # repo was cloned with --recursive already, or if there are no submodules.
 init_submodules() {
@@ -345,6 +365,7 @@ main() {
   backup_and_stow
   install_tmux_plugins
   install_claude_plugins
+  configure_claude_settings
   if [ "$SERVER" -eq 0 ]; then
     install_flatpaks
     install_cargo_crates
