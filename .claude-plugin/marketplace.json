@@ -6,7 +6,7 @@
   "plugins": [
     {
       "name": "tuicr",
-      "source": "./tuicr"
+      "source": "./claude-plugins/tuicr"
     },
     {
       "name": "mock-interview",
