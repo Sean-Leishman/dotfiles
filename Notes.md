@@ -43,7 +43,8 @@ Running log of decisions made in this repo. Newest first.
 
 ### 2026-11-29 — personal skills as plugins
 
-- mock-interview is now a plugin in claude-plugins/. teach is listed as a GitHub source (Sean-Leishman/claude-teach, a private repo, so a new machine needs git auth to GitHub).
+- mock-interview lives in its own private repo (Sean-Leishman/claude-mock-interview) so dotfiles can stay public; both it and teach are listed as a GitHub source (Sean-Leishman/claude-teach, a private repo, so a new machine needs git auth to GitHub).
 - ponytail is not republished. It is upstream DietrichGebert/ponytail (MIT); install it from there. The local ~/.claude copy is an older snapshot.
 - `plugin marketplace add` has no subpath option. For a marketplace in claude-plugins/, a new machine declares it in extraKnownMarketplaces with `path`.
 - Open: agents/svg-maker.md in claude-teach hard-codes ~/Projects/claude-teach/scripts/svg-check.sh, so it breaks where that repo isn't cloned.
+- Tested with an isolated CLAUDE_CONFIG_DIR: a GitHub plugin source the machine can't reach fails only its own install ("Repository not found"). The marketplace still adds and other plugins are fine. Clones go over SSH.

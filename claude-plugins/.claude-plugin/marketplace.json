@@ -10,14 +10,19 @@
     },
     {
       "name": "mock-interview",
-      "source": "./mock-interview"
+      "source": {
+        "source": "github",
+        "repo": "Sean-Leishman/claude-mock-interview"
+      },
+      "description": "Private repo: installs only where git can reach github.com/Sean-Leishman/claude-mock-interview; elsewhere this one install fails with 'Repository not found'."
     },
     {
       "name": "teach",
       "source": {
         "source": "github",
         "repo": "Sean-Leishman/claude-teach"
-      }
+      },
+      "description": "Private repo: installs only where git can reach github.com/Sean-Leishman/claude-teach; elsewhere this one install fails with 'Repository not found'."
     }
   ]
 }
