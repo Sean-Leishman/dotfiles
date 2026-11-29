@@ -1,5 +1,23 @@
 {
   "name": "dotfiles",
-  "owner": { "name": "dotfiles" },
-  "plugins": [{ "name": "tuicr", "source": "./tuicr" }]
+  "owner": {
+    "name": "dotfiles"
+  },
+  "plugins": [
+    {
+      "name": "tuicr",
+      "source": "./tuicr"
+    },
+    {
+      "name": "mock-interview",
+      "source": "./mock-interview"
+    },
+    {
+      "name": "teach",
+      "source": {
+        "source": "github",
+        "repo": "Sean-Leishman/claude-teach"
+      }
+    }
+  ]
 }
