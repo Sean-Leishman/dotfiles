@@ -40,3 +40,10 @@ Running log of decisions made in this repo. Newest first.
 - Real usage is unproven: as of 2026-11-18 no real review had delivered comments on this machine.
 - opencode: the no-comments toast and question logging in md-log are unconfirmed.
 - Possible upstream issue for agenmux's placeholder not being refilled on reload (not filed).
+
+### 2026-11-29 — personal skills as plugins
+
+- mock-interview is now a plugin in claude-plugins/. teach is listed as a GitHub source (Sean-Leishman/claude-teach, a private repo, so a new machine needs git auth to GitHub).
+- ponytail is not republished. It is upstream DietrichGebert/ponytail (MIT); install it from there. The local ~/.claude copy is an older snapshot.
+- `plugin marketplace add` has no subpath option. For a marketplace in claude-plugins/, a new machine declares it in extraKnownMarketplaces with `path`.
+- Open: agents/svg-maker.md in claude-teach hard-codes ~/Projects/claude-teach/scripts/svg-check.sh, so it breaks where that repo isn't cloned.
