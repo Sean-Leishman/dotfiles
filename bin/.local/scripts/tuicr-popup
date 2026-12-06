@@ -1,9 +1,19 @@
 #!/usr/bin/env bash
-# Open tuicr in its own tmux window; print the exported review when it closes.
+# Open a diff review in its own tmux window; print the review as a prompt when it closes.
 # Usage: tuicr-popup [tuicr args...]   (default: uncommitted changes, or the commit picker if clean)
+#        TUICR_UI=nvim tuicr-popup [base]   review in nvim instead (:Review, Sean-Leishman/tuicr-review.nvim)
+#        tuicr-popup --deliver <session.json>   no UI: print that session's unsent comments as the prompt
+# Both UIs keep comments in a tuicr session, so everything after the UI closes is shared.
 set -euo pipefail
 
-[[ -n "${TMUX:-}" ]] || { echo "tuicr-popup: not inside tmux" >&2; exit 1; }
+deliver='' msg=''
+if [[ ${1:-} == --deliver ]]; then
+  deliver=${2:?tuicr-popup: --deliver needs a session file}
+  shift 2
+fi
+ui=${TUICR_UI:-tuicr}
+
+[[ -n $deliver || -n "${TMUX:-}" ]] || { echo "tuicr-popup: not inside tmux" >&2; exit 1; }
 tuicr=$(command -v tuicr) || { echo "tuicr-popup: tuicr not installed" >&2; exit 1; }
 
 # Look the repo up once: each jj call costs ~12 ms, and the old is_jj ran up to three times.
@@ -17,6 +27,13 @@ dirty() {
   else [[ -n "$(git status --porcelain 2>/dev/null)" ]]; fi
 }
 
+out=$(mktemp) err=$(mktemp) comments=$(mktemp)
+trap 'rm -f "$out" "$err" "$comments"' EXIT
+
+if [[ -n $deliver ]]; then
+  slug=$deliver
+  cd "$(jq -r .repo_path "$deliver")"
+else
 # Not in a repo (e.g. agent started in ~/Projects): pick a child repo, most recently touched first.
 # ponytail: git/jj children one level down only; search deeper if needed.
 find_root
@@ -41,22 +58,42 @@ fi
 # Inside a submodule or worktree this is that submodule's / worktree's own root.
 cd "$root"
 
-# Default: uncommitted changes; if the working copy is clean (agent already committed), tuicr's commit picker.
-if ! (($#)) && dirty; then set -- -w; fi
-out=$(mktemp) err=$(mktemp) comments=$(mktemp)
-trap 'rm -f "$out" "$err" "$comments"' EXIT
 start=$(date -u +%FT%T)
-
-# Absolute tuicr path: the window inherits the tmux server's PATH, not ours.
 # -a -t window: open next to the agent's window, in its session.
 win=$(tmux display-message -p ${TMUX_PANE:+-t "$TMUX_PANE"} '#{window_id}')
-pane=$(tmux new-window -P -F '#{pane_id}' -n tuicr -c "$PWD" -a -t "$win" \
-  -- sh -c 'out=$1 err=$2; shift 2; exec "$@" --stdout >"$out" 2>"$err"' sh "$out" "$err" "$tuicr" "$@")
+
+if [[ $ui == nvim ]]; then
+  # nvim takes one base (`main`, a sha); tuicr's -w is its default, and -r a..b reviews from a.
+  base=''
+  while (($#)); do
+    case $1 in
+      -w|--working-tree) ;;
+      -r|--revisions) base=${2%%..*}; shift ;;
+      *) base=$1 ;;
+    esac
+    shift
+  done
+  nvim=$(command -v nvim) || { echo "tuicr-popup: nvim not installed" >&2; exit 1; }
+  # nvim writes the session file path (or "error: ...") to $err once :Review has opened.
+  pane=$(tmux new-window -P -F '#{pane_id}' -n review -c "$PWD" -a -t "$win" \
+    -- env REVIEW_SESSION_OUT="$err" TUICR_BIN="$tuicr" "$nvim" "+Review $base")
+else
+  # Default: uncommitted changes; if the working copy is clean (agent already committed), tuicr's commit picker.
+  if ! (($#)) && dirty; then set -- -w; fi
+  # Absolute tuicr path: the window inherits the tmux server's PATH, not ours.
+  pane=$(tmux new-window -P -F '#{pane_id}' -n tuicr -c "$PWD" -a -t "$win" \
+    -- sh -c 'out=$1 err=$2; shift 2; exec "$@" --stdout >"$out" 2>"$err"' sh "$out" "$err" "$tuicr" "$@")
+fi
 
 # ponytail: poll until the pane is gone (covers quit, crash and kill-window alike). 0.1 s, not 0.5:
-# this wait is the delay between closing tuicr and the comments reaching Claude; a check is ~5 ms.
+# this wait is the delay between closing the UI and the comments reaching Claude; a check is ~5 ms.
 while tmux list-panes -a -F '#{pane_id}' | grep -qx "$pane"; do sleep 0.1; done
 
+if [[ $ui == nvim ]]; then
+  slug=$(<"$err")
+  if [[ $slug == error:* ]]; then msg=${slug#error: } slug=''; fi
+  : >"$err"
+else
 # Which session holds the comments. The stderr slug is the one tuicr opened with, and picking a
 # commit from the picker switches session, so it is the last resort. The export (:wq / :x / ZZ / y)
 # names the final session; after a plain :q, take this repo's session saved most recently since launch.
@@ -64,6 +101,8 @@ slug=$(sed -n 's/^## Session: //p' "$out" | head -1)
 [[ -n "$slug" ]] || slug=$("$tuicr" review list 2>/dev/null | jq -r --arg t "$start" \
   '[.[] | select(.updated_at >= $t)] | max_by(.updated_at) | .slug // empty' || true)
 [[ -n "$slug" ]] || slug=$(sed -n 's/^tuicr-session: //p' "$err")
+fi
+fi # not --deliver
 
 # Build the prompt from the saved session, not the export, so agent replies (author "agent: ...")
 # and comments sent in an earlier round are skipped. Sent comments are not deleted: deleting the
@@ -91,7 +130,7 @@ if [[ -n "$slug" ]]; then
       "\nAnswer here, and also post each answer back into tuicr with its reply command so it sits next to the comment."
     end' "$comments" >"$out"
 else
-  msg=$(grep -v '^tuicr-' "$err" | head -1 || true)   # e.g. "Error: No changes to review"
+  [[ -n $msg ]] || msg=$(grep -v '^tuicr-' "$err" | head -1 || true)   # e.g. "Error: No changes to review"
 fi
 none="tuicr: ${msg:-no review comments}"
 
