@@ -107,16 +107,43 @@ fi # not --deliver
 # Build the prompt from the saved session, not the export, so agent replies (author "agent: ...")
 # and comments sent in an earlier round are skipped. Sent comments are not deleted: deleting the
 # last one makes tuicr drop the whole session file, leaving the agent's reply nowhere to go.
-# ponytail: delivered-ids grows one line per comment forever; prune if it ever matters.
+#   delivered-ids   every comment id sent (ponytail: grows forever; prune if it ever matters)
+#   delivered.json  the text each was sent with, so an edited comment goes again, marked edited;
+#                   ids sent before this file existed count as unchanged
 # tuicr names a session even when it never saved one: "no comments".
-delivered=${XDG_DATA_HOME:-$HOME/.local/share}/tuicr-popup/delivered-ids
-mkdir -p "${delivered%/*}"; touch "$delivered"
+state=${XDG_DATA_HOME:-$HOME/.local/share}/tuicr-popup
+delivered=$state/delivered-ids sent=$state/delivered.json
+mkdir -p "$state"; touch "$delivered"; [[ -s $sent ]] || echo '{}' >"$sent"
 : >"$out"
 if [[ -n "$slug" ]]; then
+  # A review made in nvim is a session file with a side file (tuicr-review.nvim): which thread
+  # each reply belongs to, which threads are resolved; the session has each comment's commit.
+  extra='{"parents":{},"resolved":{},"commits":{}}'
+  if [[ -f $slug ]]; then
+    side=${slug%.json}.threads.json
+    extra=$(jq -c --argjson t "$(cat "$side" 2>/dev/null || echo '{}')" '
+      { parents: (if ($t | has("parents") or has("resolved")) then $t.parents // {} else $t end),
+        resolved: ($t.resolved // {}),
+        commits: ([.files[] | (.file_comments[]?, .line_comments[]?[]) | select(.commit_id) | {(.id): .commit_id}] | add // {}) }' "$slug")
+  fi
   "$tuicr" review comments --session "$slug" 2>/dev/null |
-    jq --rawfile sent "$delivered" '($sent | split("\n")) as $sent |
-      [.[] | select(((.author // "user") | startswith("agent:") | not) and (.id as $i | $sent | index([$i]) | not))]' \
-      >"$comments" || echo '[]' >"$comments"
+    jq --rawfile ids "$delivered" --slurpfile sent "$sent" --argjson x "$extra" '
+      ($ids | split("\n")) as $ids | $sent[0] as $sent |
+      def agent: (.author // "user") | startswith("agent:");
+      def spot: [(.path // ""), (.start_line // 0), (.end_line // 0), (.side // "new")];
+      def root: $x.parents[.id] // .id;
+      sort_by(.created_at) as $all |
+      [ $all[] | select(agent | not) | . as $c
+        | (root) as $r | ([$all[] | select(.id == $r) | .created_at][0] // $c.created_at) as $since
+        | .commit = $x.commits[.id]
+        | .edited = ($sent[.id] != null and $sent[.id] != .content)
+        | select((.id as $i | $ids | index([$i]) | not) or .edited)   # not sent yet, or changed since
+        | select($x.resolved[$r] | not)                              # its thread is resolved
+        # what came before it in its thread: your earlier comments there, and agent answers
+        | .context = [$all[] | select(.created_at < $c.created_at and (spot == ($c | spot)))
+            | select(if agent then .created_at > $since else root == $r end)
+            | {author: (.author // "you" | sub("^agent:\\s*"; "") | if . == "user" then "you" else . end), content}]
+      ]' >"$comments" || echo '[]' >"$comments"
   jq -r --arg slug "$slug" --arg repo "$PWD" '
     def reply: "tuicr review add --repo \($repo | @sh) --session \($slug | @sh)"
       + (if .path then " --target-file \(.path | @sh)" else "" end)
@@ -124,9 +151,14 @@ if [[ -n "$slug" ]]; then
       + (if .end_line and .end_line != .start_line then " --end-line \(.end_line)" else "" end)
       + (if .start_line and .side == "old" then " --side old" else "" end)
       + " --username \"agent: <your model name>\" \"<answer>\"";
+    def where: "`\(.location // "review")`"
+      + (if .commit then " at commit \(.commit[0:12]) (line numbers as of that commit)" else "" end)
+      + (if .edited then " (edited: replaces what I sent before)" else "" end);
+    def thread: if (.context | length) == 0 then "" else
+      "\n   in reply to:" + ([.context[] | "\n   > \(.author): \(.content | gsub("\n"; "\n   > "))"] | join("")) end;
     if length == 0 then empty else
       "I reviewed your code in tuicr and have the following comments. Please address them.\n",
-      (to_entries[] | "\(.key + 1). `\(.value.location // "review")` - \(.value.content)\n   reply: `\(.value | reply)`"),
+      (to_entries[] | "\(.key + 1). \(.value | where) - \(.value.content)\(.value | thread)\n   reply: `\(.value | reply)`"),
       "\nAnswer here, and also post each answer back into tuicr with its reply command so it sits next to the comment."
     end' "$comments" >"$out"
 else
@@ -151,8 +183,12 @@ fi
   printf '%s\t%s\t%s\n' "$(date '+%F %H:%M')" "$PWD" "$outcome" >>"${XDG_DATA_HOME:-$HOME/.local/share}/tuicr-popup/usage.log"
 } 2>/dev/null || true
 
-# Comments are about to be delivered: record them so the next round does not resend them.
-if [[ -s "$out" ]]; then jq -r '.[].id' "$comments" >>"$delivered"; fi
+# Comments are about to be delivered: record them (and their text) so the next round does not
+# resend them unless they change.
+if [[ -s "$out" ]]; then
+  jq -r '.[].id' "$comments" >>"$delivered"
+  jq --slurpfile c "$comments" '. + ([$c[0][] | {(.id): .content}] | add // {})' "$sent" >"$sent.tmp" && mv "$sent.tmp" "$sent"
+fi
 
 if [[ -n "${TUICR_PASTE:-}" ]]; then
   # Keybinding mode: paste the review into the pane we were launched from (no Enter; you send it).
