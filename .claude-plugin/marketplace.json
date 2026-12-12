@@ -9,6 +9,10 @@
       "source": "./claude-plugins/tuicr"
     },
     {
+      "name": "diff-budget",
+      "source": "./claude-plugins/diff-budget"
+    },
+    {
       "name": "mock-interview",
       "source": {
         "source": "github",

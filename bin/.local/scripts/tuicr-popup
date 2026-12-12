@@ -33,10 +33,10 @@ dirty() {
 }
 
 out=$(mktemp) err=$(mktemp) comments=$(mktemp)
-trap 'rm -f "$out" "$err" "$comments"' EXIT
+trap 'rm -f "$out" "$err" "$comments" "${all:-}"' EXIT
 
 if [[ -n $deliver ]]; then
-  slug=$deliver
+  slugs=("$deliver")
   cd "$(jq -r .repo_path "$deliver")"
 else
 # Not in a repo (e.g. agent started in ~/Projects): pick a child repo, most recently touched first.
@@ -79,9 +79,11 @@ if [[ $ui == nvim ]]; then
     shift
   done
   nvim=$(command -v nvim) || { echo "tuicr-popup: nvim not installed" >&2; exit 1; }
-  # nvim writes the session file path (or "error: ...") to $err once :Review has opened.
+  # nvim adds each review's session path (or "error: ...") to $err as :Review opens it, then
+  # its exit status: :cq means do not send.
   pane=$(tmux new-window -P -F '#{pane_id}' -n review -c "$PWD" -a -t "$win" \
-    -- env REVIEW_SESSION_OUT="$err" TUICR_BIN="$tuicr" "$nvim" "+Review $base")
+    -- env REVIEW_SESSION_OUT="$err" TUICR_BIN="$tuicr" \
+    sh -c '"$@"; echo "exit: $?" >>"$REVIEW_SESSION_OUT"' sh "$nvim" "+Review $base")
 else
   # Default: uncommitted changes; if the working copy is clean (agent already committed), tuicr's commit picker.
   if ! (($#)) && dirty; then set -- -w; fi
@@ -94,9 +96,14 @@ fi
 # this wait is the delay between closing the UI and the comments reaching Claude; a check is ~5 ms.
 while tmux list-panes -a -F '#{pane_id}' | grep -qx "$pane"; do sleep 0.1; done
 
+slugs=()
 if [[ $ui == nvim ]]; then
-  slug=$(<"$err")
-  if [[ $slug == error:* ]]; then msg=${slug#error: } slug=''; fi
+  if grep -q '^exit: [1-9]' "$err"; then
+    msg="review closed with :cq, nothing sent"
+  else
+    mapfile -t slugs < <(grep -v -e '^error: ' -e '^exit: ' "$err" | awk 'NF && !seen[$0]++')
+    ((${#slugs[@]})) || msg=$(sed -n 's/^error: //p' "$err" | tail -1)
+  fi
   : >"$err"
 else
 # Which session holds the comments. The stderr slug is the one tuicr opened with, and picking a
@@ -106,6 +113,7 @@ slug=$(sed -n 's/^## Session: //p' "$out" | head -1)
 [[ -n "$slug" ]] || slug=$("$tuicr" review list 2>/dev/null | jq -r --arg t "$start" \
   '[.[] | select(.updated_at >= $t)] | max_by(.updated_at) | .slug // empty' || true)
 [[ -n "$slug" ]] || slug=$(sed -n 's/^tuicr-session: //p' "$err")
+[[ -z "$slug" ]] || slugs=("$slug")
 fi
 fi # not --deliver
 
@@ -120,17 +128,19 @@ state=${XDG_DATA_HOME:-$HOME/.local/share}/tuicr-popup
 delivered=$state/delivered-ids sent=$state/delivered.json
 mkdir -p "$state"; touch "$delivered"; [[ -s $sent ]] || echo '{}' >"$sent"
 : >"$out"
-if [[ -n "$slug" ]]; then
+all=$(mktemp); echo '[]' >"$all"   # every comment sent, for the bookkeeping below
+for slug in "${slugs[@]}"; do
   # A review made in nvim is a session file with side files (tuicr-review.nvim): which thread
   # each reply belongs to, which threads are resolved, the code each comment was made on, and the
   # MR or PR; the session has each comment's commit, the base and the branch.
-  extra='{"parents":{},"resolved":{},"commits":{},"anchors":{}}'
+  extra='{"parents":{},"resolved":{},"commits":{},"anchors":{},"forge":[]}'
   if [[ -f $slug ]]; then
     side=${slug%.json}.threads.json forge=${slug%.json}.gitlab.json
     extra=$(jq -c --argjson t "$(cat "$side" 2>/dev/null || echo '{}')" --argjson g "$(cat "$forge" 2>/dev/null || echo '{}')" '
       { parents: (if ($t | has("parents") or has("resolved")) then $t.parents // {} else $t end),
         resolved: ($t.resolved // {}),
         anchors: ($t.anchors // {}),
+        forge: ((($t.audience // {}) | keys) + (($g.posted // {}) | keys)),
         commits: ([.files[] | (.file_comments[]?, .line_comments[]?[]) | select(.commit_id) | {(.id): .commit_id}] | add // {}),
         base: .base_commit, branch: .branch_name, mr: ($g.mr.web_url // null) }' "$slug")
   fi
@@ -149,6 +159,7 @@ if [[ -n "$slug" ]]; then
         | .edited = ($sent[.id] != null and $sent[.id] != .content)
         | select((.id as $i | $ids | index([$i]) | not) or .edited)   # not sent yet, or changed since
         | select($x.resolved[$r] | not)                              # its thread is resolved
+        | select(($x.forge | index([$r]) or index([$c.id])) | not)   # for GitLab/GitHub, not the agent
         # what came before it in its thread: the thread itself, wherever its code has moved (an
         # agent may have started it), and agent answers at the first comment or at this one
         | .context = [$all[] | select(.created_at < $c.created_at)
@@ -179,8 +190,10 @@ if [[ -n "$slug" ]]; then
       "I reviewed your code in tuicr (\(about)) and have the following comments. Please address them.\n",
       (to_entries[] | "\(.key + 1). \(.value | where) - \(.value.content)\(.value | code)\(.value | thread)\n   reply: `\(.value | reply)`"),
       "\nAnswer here, and also post each answer back into tuicr with its reply command so it sits next to the comment."
-    end' "$comments" >"$out"
-else
+    end' "$comments" >>"$out"
+  jq -s add "$all" "$comments" >"$all.tmp" && mv "$all.tmp" "$all"
+done
+if ((${#slugs[@]} == 0)); then
   [[ -n $msg ]] || msg=$(grep -v '^tuicr-' "$err" | head -1 || true)   # e.g. "Error: No changes to review"
 fi
 none="tuicr: ${msg:-no review comments}"
@@ -205,8 +218,8 @@ fi
 # Comments are about to be delivered: record them (and their text) so the next round does not
 # resend them unless they change.
 if [[ -s "$out" ]]; then
-  jq -r '.[].id' "$comments" >>"$delivered"
-  jq --slurpfile c "$comments" '. + ([$c[0][] | {(.id): .content}] | add // {})' "$sent" >"$sent.tmp" && mv "$sent.tmp" "$sent"
+  jq -r '.[].id' "$all" >>"$delivered"
+  jq --slurpfile c "$all" '. + ([$c[0][] | {(.id): .content}] | add // {})' "$sent" >"$sent.tmp" && mv "$sent.tmp" "$sent"
 fi
 
 if [[ -n "${TUICR_PASTE:-}" ]]; then

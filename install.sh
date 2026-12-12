@@ -36,9 +36,9 @@ done
 if [ -n "${STOW_FOLDERS:-}" ]; then
   IFS=',' read -r -a STOWED_FOLDERS <<< "$STOW_FOLDERS"
 elif [ "$SERVER" -eq 1 ]; then
-  STOWED_FOLDERS=(bash profile zsh git jj nvim tmux oh-my-posh gdb bin opencode tuicr)
+  STOWED_FOLDERS=(bash profile zsh git jj nvim tmux oh-my-posh gdb bin opencode tuicr claude)
 else
-  STOWED_FOLDERS=(bash profile zsh git jj nvim tmux oh-my-posh gdb hypr waybar alacritty rofi walker waypaper bin opencode tuicr)
+  STOWED_FOLDERS=(bash profile zsh git jj nvim tmux oh-my-posh gdb hypr waybar alacritty rofi walker waypaper bin opencode tuicr claude)
 fi
 
 # The subset of packages/<distro>.txt worth having with no display attached.
@@ -273,14 +273,16 @@ install_tmux_plugins() {
   fi
 }
 
-# Claude Code mods kept in this repo (claude-plugins/). Installed from the folder itself, so an
+# Claude Code mods kept in this repo (claude-plugins/, listed in .claude-plugin/marketplace.json at
+# the repo root, which is the folder the marketplace is added from). Installed in place, so an
 # edit here reaches a session with /reload-plugins, no reinstall.
 install_claude_plugins() {
   command -v claude >/dev/null || return 0
   log "Installing Claude Code mods from claude-plugins/"
-  claude plugin marketplace add "$DOTFILES_DIR/claude-plugins" \
+  claude plugin marketplace add "$DOTFILES_DIR" \
     && claude plugin install tuicr@dotfiles --scope user \
-    || warn "Claude Code mod install failed; run: claude plugin marketplace add $DOTFILES_DIR/claude-plugins && claude plugin install tuicr@dotfiles"
+    && claude plugin install diff-budget@dotfiles --scope user \
+    || warn "Claude Code mod install failed; run: claude plugin marketplace add $DOTFILES_DIR && claude plugin install tuicr@dotfiles && claude plugin install diff-budget@dotfiles"
 }
 
 # Claude Code's fullscreen renderer on every host. Unset, Claude Code picks the renderer per

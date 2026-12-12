@@ -1,0 +1,1 @@
+{"name": "diff-budget", "version": "0.1.0", "description": "Flags oversized uncommitted diffs: a line under the answer when a turn leaves the tree over budget, and one refusal of a commit until the diff is trimmed or the commit is retried"}
