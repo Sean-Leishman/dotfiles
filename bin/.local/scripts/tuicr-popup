@@ -2,14 +2,19 @@
 # Open a diff review in its own tmux window; print the review as a prompt when it closes.
 # Usage: tuicr-popup [tuicr args...]   (default: uncommitted changes, or the commit picker if clean)
 #        TUICR_UI=nvim tuicr-popup [base]   review in nvim instead (:Review, Sean-Leishman/tuicr-review.nvim)
-#        tuicr-popup --deliver <session.json>   no UI: print that session's unsent comments as the prompt
+#        tuicr-popup --deliver <session.json> [--only id,...]   no UI: print that session's unsent
+#            comments as the prompt; --only: just the threads that start with those comment ids
 # Both UIs keep comments in a tuicr session, so everything after the UI closes is shared.
 set -euo pipefail
 
-deliver='' msg=''
+deliver='' msg='' only=null
 if [[ ${1:-} == --deliver ]]; then
   deliver=${2:?tuicr-popup: --deliver needs a session file}
   shift 2
+  if [[ ${1:-} == --only ]]; then
+    only=$(jq -cn --arg s "${2:?tuicr-popup: --only needs comment ids}" '$s | split(",")')
+    shift 2
+  fi
 fi
 ui=${TUICR_UI:-tuicr}
 
@@ -116,35 +121,41 @@ delivered=$state/delivered-ids sent=$state/delivered.json
 mkdir -p "$state"; touch "$delivered"; [[ -s $sent ]] || echo '{}' >"$sent"
 : >"$out"
 if [[ -n "$slug" ]]; then
-  # A review made in nvim is a session file with a side file (tuicr-review.nvim): which thread
-  # each reply belongs to, which threads are resolved; the session has each comment's commit.
-  extra='{"parents":{},"resolved":{},"commits":{}}'
+  # A review made in nvim is a session file with side files (tuicr-review.nvim): which thread
+  # each reply belongs to, which threads are resolved, the code each comment was made on, and the
+  # MR or PR; the session has each comment's commit, the base and the branch.
+  extra='{"parents":{},"resolved":{},"commits":{},"anchors":{}}'
   if [[ -f $slug ]]; then
-    side=${slug%.json}.threads.json
-    extra=$(jq -c --argjson t "$(cat "$side" 2>/dev/null || echo '{}')" '
+    side=${slug%.json}.threads.json forge=${slug%.json}.gitlab.json
+    extra=$(jq -c --argjson t "$(cat "$side" 2>/dev/null || echo '{}')" --argjson g "$(cat "$forge" 2>/dev/null || echo '{}')" '
       { parents: (if ($t | has("parents") or has("resolved")) then $t.parents // {} else $t end),
         resolved: ($t.resolved // {}),
-        commits: ([.files[] | (.file_comments[]?, .line_comments[]?[]) | select(.commit_id) | {(.id): .commit_id}] | add // {}) }' "$slug")
+        anchors: ($t.anchors // {}),
+        commits: ([.files[] | (.file_comments[]?, .line_comments[]?[]) | select(.commit_id) | {(.id): .commit_id}] | add // {}),
+        base: .base_commit, branch: .branch_name, mr: ($g.mr.web_url // null) }' "$slug")
   fi
   "$tuicr" review comments --session "$slug" 2>/dev/null |
-    jq --rawfile ids "$delivered" --slurpfile sent "$sent" --argjson x "$extra" '
+    jq --rawfile ids "$delivered" --slurpfile sent "$sent" --argjson x "$extra" --argjson only "$only" '
       ($ids | split("\n")) as $ids | $sent[0] as $sent |
-      def agent: (.author // "user") | startswith("agent:");
+      def agent: (.author // "user") | test("^agent") or (ascii_downcase | contains("claude"));  # as the plugin
       def spot: [(.path // ""), (.start_line // 0), (.end_line // 0), (.side // "new")];
       def root: $x.parents[.id] // .id;
       sort_by(.created_at) as $all |
       [ $all[] | select(agent | not) | . as $c
-        | (root) as $r | ([$all[] | select(.id == $r) | .created_at][0] // $c.created_at) as $since
+        | (root) as $r | ([$all[] | select(.id == $r)][0] // $c) as $first | ($first.created_at) as $since
+        | select($only == null or ($only | index([$r])))
         | .commit = $x.commits[.id]
+        | .code = ($x.anchors[.id] // $x.anchors[$r])
         | .edited = ($sent[.id] != null and $sent[.id] != .content)
         | select((.id as $i | $ids | index([$i]) | not) or .edited)   # not sent yet, or changed since
         | select($x.resolved[$r] | not)                              # its thread is resolved
-        # what came before it in its thread: your earlier comments there, and agent answers
-        | .context = [$all[] | select(.created_at < $c.created_at and (spot == ($c | spot)))
-            | select(if agent then .created_at > $since else root == $r end)
+        # what came before it in its thread: the thread itself, wherever its code has moved (an
+        # agent may have started it), and agent answers at the first comment or at this one
+        | .context = [$all[] | select(.created_at < $c.created_at)
+            | select(root == $r or (agent and .created_at >= $since and (spot == ($c | spot) or spot == ($first | spot))))
             | {author: (.author // "you" | sub("^agent:\\s*"; "") | if . == "user" then "you" else . end), content}]
       ]' >"$comments" || echo '[]' >"$comments"
-  jq -r --arg slug "$slug" --arg repo "$PWD" '
+  jq -r --arg slug "$slug" --arg repo "$PWD" --argjson x "$extra" '
     def reply: "tuicr review add --repo \($repo | @sh) --session \($slug | @sh)"
       + (if .path then " --target-file \(.path | @sh)" else "" end)
       + (if .start_line then " --line \(.start_line)" else "" end)
@@ -156,9 +167,17 @@ if [[ -n "$slug" ]]; then
       + (if .edited then " (edited: replaces what I sent before)" else "" end);
     def thread: if (.context | length) == 0 then "" else
       "\n   in reply to:" + ([.context[] | "\n   > \(.author): \(.content | gsub("\n"; "\n   > "))"] | join("")) end;
+    # the lines it was made on, so it still reads right after the code moves
+    def code: if (.code.lines // []) | length == 0 then "" else
+      "\n   code" + (if .code.head then " as of \(.code.head[0:12])" else "" end) + ":\n   ```\n"
+      + ([.code.lines[] | "   " + .] | join("\n")) + "\n   ```" end;
+    def about: [ "repo \($repo)",
+        (if $x.base then "changes since \($x.base[0:12])" else empty end),
+        (if $x.branch then "on \($x.branch)" else empty end),
+        (if $x.mr then "for \($x.mr)" else empty end) ] | join(", ");
     if length == 0 then empty else
-      "I reviewed your code in tuicr and have the following comments. Please address them.\n",
-      (to_entries[] | "\(.key + 1). \(.value | where) - \(.value.content)\(.value | thread)\n   reply: `\(.value | reply)`"),
+      "I reviewed your code in tuicr (\(about)) and have the following comments. Please address them.\n",
+      (to_entries[] | "\(.key + 1). \(.value | where) - \(.value.content)\(.value | code)\(.value | thread)\n   reply: `\(.value | reply)`"),
       "\nAnswer here, and also post each answer back into tuicr with its reply command so it sits next to the comment."
     end' "$comments" >"$out"
 else
