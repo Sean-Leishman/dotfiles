@@ -1,4 +1,6 @@
 export XDG_CONFIG_HOME=$HOME/.config
+# The vault project memory lives in; a work machine sets VAULT earlier (e.g. ~/.zshenv) to its own.
+export VAULT="${VAULT:-$HOME/Projects/Nordorn}"
 
 # Preferred editor (git, jj, crontab, etc.); only set when nvim is available.
 if command -v nvim >/dev/null 2>&1; then
@@ -12,7 +14,7 @@ PATH=$PATH:$HOME/.local/bin:$HOME/bin:$HOME/.local/scripts
 
 export PATH
 
-. "$HOME/.cargo/env"
+[ -f "$HOME/.cargo/env" ] && . "$HOME/.cargo/env"
 
 
 # >>> coursier install directory >>>

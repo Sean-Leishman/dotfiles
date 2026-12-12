@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+# Headless end-of-day run for cron: the /eod skill with writes confined to $VAULT and a spend cap.
+# Git and gh run here, not in the agent: it gets their output as a file, so it needs no repo access.
+# Jira access is per machine: put its tool names in EOD_EXTRA_TOOLS (e.g. "mcp__atlassian__getJiraIssue").
+set -euo pipefail
+. "$HOME/.profile"
+: "${VAULT:?VAULT is not set}"
+# A login session expires; an unattended run uses a long-lived `claude setup-token` token, kept 0600.
+token="$HOME/.config/claude-eod/token"
+[ -r "$token" ] && export CLAUDE_CODE_OAUTH_TOKEN="$(<"$token")"
+cache="$HOME/.cache/eod"; mkdir -p "$cache"
+log="$cache/eod.log"
+input="$cache/input-$(date +%F).md"
+{
+  echo "# EOD input $(date -Is)"
+  while IFS=$'\t' read -r name repo; do
+    [[ -z "$name" || "$name" == \#* ]] && continue
+    repo="${repo/#\~/$HOME}"
+    [ -d "$repo/.git" ] || continue
+    echo; echo "## $name ($repo)"
+    echo '### commits, last 24h'; git -C "$repo" log --all --since='24 hours ago' --format='%h %ad %an %s' --date=short || true
+    echo '### uncommitted'; git -C "$repo" status --short || true
+  done < "$VAULT/07 Projects/registry.tsv"
+  if gh auth status >/dev/null 2>&1; then
+    echo; echo '## PRs awaiting my review'; gh search prs --review-requested=@me --state=open || true
+    echo; echo '## My open PRs'; gh search prs --author=@me --state=open || true
+  fi
+} > "$input" 2>&1
+cd "$VAULT"
+{
+  echo "=== $(date -Is)"
+  claude -p "/eod $input" \
+    --max-budget-usd "${EOD_BUDGET_USD:-5}" \
+    --add-dir "$cache" \
+    --allowedTools Read Glob Grep Agent WebSearch WebFetch "Edit(/$VAULT/**)" \
+      "Bash(python3 $VAULT/scripts/vault-project check)" "Bash($VAULT/scripts/vault-project check)" \
+      "Bash($VAULT/scripts/vault-project roll-log:*)" \
+      ${EOD_EXTRA_TOOLS:-}
+} >> "$log" 2>&1
