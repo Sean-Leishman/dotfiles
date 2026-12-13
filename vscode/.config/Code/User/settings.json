@@ -57,9 +57,25 @@
   "editor.tabSize": 2,
   "terminal.integrated.defaultProfile.windows": "Command Prompt",
   "editor.accessibilitySupport": "off",
-  "editor.fontFamily": "'Fira Code'",
-  "terminal.integrated.fontFamily": "'Fira Code'",
-  "editor.fontLigatures": true,
+  // Matches alacritty (Iosevka Nerd Font, 11pt = 15px at 96 dpi). "Iosevka NF" is the name some
+  // Windows installs register; Consolas keeps it readable before the font is installed.
+  "editor.fontFamily": "'Iosevka Nerd Font', 'Iosevka NF', Consolas, monospace",
+  "terminal.integrated.fontFamily": "'Iosevka Nerd Font', 'Iosevka NF', Consolas, monospace",
+  "editor.fontSize": 15,
+  "terminal.integrated.fontSize": 15,
+  "editor.fontLigatures": false,
+  "editor.cursorStyle": "block",
+  "editor.cursorBlinking": "solid",
+  "terminal.integrated.cursorStyle": "block",
+  "editor.smoothScrolling": false,
+  "workbench.activityBar.location": "hidden",
+  "workbench.editor.showTabs": "none",
+  "breadcrumbs.enabled": false,
+  "window.menuBarVisibility": "toggle",
+  // Over Remote-SSH, run vscode-neovim on the local machine so keystrokes don't round-trip.
+  "remote.extensionKind": {
+    "asvetliakov.vscode-neovim": ["ui"]
+  },
   "[cpp]": {
     "editor.defaultFormatter": "llvm-vs-code-extensions.vscode-clangd"
   },
@@ -76,7 +92,7 @@
   },
   "workbench.sideBar.location": "right",
   "remote.autoForwardPortsSource": "hybrid",
-  "workbench.colorTheme": "Catppuccin Mocha",
+  "workbench.colorTheme": "Embarkation",
   "vim.cursorStylePerMode.insert": "line",
   "remote.SSH.remotePlatform": {
     "pop-os.tail6567e0.ts.net": "linux"

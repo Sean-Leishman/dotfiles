@@ -1,0 +1,7 @@
+# VS Code extensions, for the Windows machine VS Code runs on. Not installed by install.sh.
+# One extension id per line; # comments and blank lines are ignored.
+
+asvetliakov.vscode-neovim                  # Neovim as the editor; runs locally over Remote-SSH
+ms-vscode-remote.remote-ssh                # edit on the dev containers over SSH
+llvm-vs-code-extensions.vscode-clangd      # C/C++ language server
+ashfurrow.embarkation                      # Embark colour theme (matches alacritty/nvim)

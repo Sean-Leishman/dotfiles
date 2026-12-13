@@ -11,6 +11,7 @@ A comprehensive dotfile configuration for Linux featuring a Hyprland Wayland des
 - [Setup Instructions](#-setup-instructions)
   - [Neovim](#neovim)
   - [Oh My Zsh](#oh-my-zsh)
+  - [VS Code](#vs-code)
 - [Reference Guide](#-reference-guide)
   - [Vim Motions & Commands](#vim-motions--commands)
   - [Search & Replace](#search--replace)
@@ -124,6 +125,13 @@ Installed automatically (idempotently) by `install.sh`. Manual equivalent:
 ```bash
 sh -c "$(curl -fsSL https://raw.githubusercontent.com/ohmyzsh/ohmyzsh/master/tools/install.sh)"
 ```
+
+### VS Code
+
+Not stowed or installed by `install.sh`: VS Code runs on Windows and reaches the
+dev containers over Remote-SSH. Copy `vscode/.config/Code/User/settings.json` and
+`keybindings.json` to `%APPDATA%\Code\User\`, install Iosevka Nerd Font, and install
+the extensions in `packages/vscode.txt` with `code --install-extension <id>`.
 
 ## Reference Guide
 
