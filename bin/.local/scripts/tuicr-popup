@@ -180,7 +180,7 @@ for slug in "${slugs[@]}"; do
       "\n   in reply to:" + ([.context[] | "\n   > \(.author): \(.content | gsub("\n"; "\n   > "))"] | join("")) end;
     # the lines it was made on, so it still reads right after the code moves
     def code: if (.code.lines // []) | length == 0 then "" else
-      "\n   code" + (if .code.head then " as of \(.code.head[0:12])" else "" end) + ":\n   ```\n"
+      "\n   code" + (if .code.uncommitted and .code.head then " (uncommitted, on top of \(.code.head[0:12]))" elif .code.head then " as of \(.code.head[0:12])" else "" end) + ":\n   ```\n"
       + ([.code.lines[] | "   " + .] | join("\n")) + "\n   ```" end;
     def about: [ "repo \($repo)",
         (if $x.base then "changes since \($x.base[0:12])" else empty end),
