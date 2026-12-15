@@ -140,6 +140,13 @@ unset __conda_setup
 source ~/.profile
 alias icat="kitten icat"
 
+# Wake the big PC. Only the always-on homelab box (tailnet 100.102.95.117) is
+# cabled to it, so every other machine runs the script there over SSH.
+wake() {
+  local script=~/Projects/homelab/scripts/wake-bigpc.sh
+  if [[ -x $script ]]; then $script; else ssh leishmas@100.102.95.117 "$script"; fi
+}
+
 # oh-my-posh draws its prompt with Nerd Font glyphs, which the LOCAL terminal
 # renders -- so it is correct over SSH to any box, however bare that box is.
 # The exception is the physical console (TERM=linux): the kernel framebuffer
