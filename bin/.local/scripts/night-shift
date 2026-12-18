@@ -1,0 +1,196 @@
+#!/usr/bin/env python3
+"""Overnight agents for Vikunja tasks labelled agent-ok. Cron: 0 2 * * *
+
+Works the queue one task at a time until NIGHT_SHIFT_UNTIL (default 08:00), re-reading it between
+tasks so tasks added or promoted during the night are picked up, and polling every 10 minutes when
+it is empty. It stops early at NIGHT_SHIFT_MAX tasks or when Claude reports a usage limit; that
+task keeps agent-ok and runs the next night.
+
+Each task runs one headless `claude -p`: in a git worktree on branch night/<identifier> when the
+project has a repo in the vault registry, else in the vault project folder. Agents prepare, the user
+acts: no push, gh, email or purchases, and writes stay in the worktree and the project's vault folder.
+This script, not the agent, talks to Vikunja: it posts the agent's last message as a comment and
+swaps agent-ok for review, so a failed or timed-out run is reviewed rather than retried every night.
+
+Handoff: each project's last result is kept in ~/.cache/night-shift/handoff/ and given to the next
+agent on that project. Follow-ups the agent lists become new tasks labelled proposed; you relabel
+the ones you want agent-ok, so agents never feed the queue themselves.
+
+  night-shift            work the queue until the cutoff
+  night-shift --dry-run  list the queue
+"""
+import html, json, os, re, subprocess, sys, time, urllib.parse, urllib.request
+from datetime import date, datetime
+from pathlib import Path
+
+HOME = Path.home()
+VAULT = Path(os.environ.get("VAULT", HOME / "Projects/Nordorn"))
+API = "https://tasks.home.internal/api/v2"
+AGENT_OK, REVIEW, PROPOSED = 1, 3, 4  # Vikunja label ids
+MAX_TASKS = int(os.environ.get("NIGHT_SHIFT_MAX", 10))  # per night
+UNTIL = os.environ.get("NIGHT_SHIFT_UNTIL", "08:00")  # no task starts after this
+BUDGET = os.environ.get("NIGHT_SHIFT_BUDGET_USD", "3")  # per task
+TIMEOUT = int(os.environ.get("NIGHT_SHIFT_TIMEOUT_S", 2 * 3600))  # per task
+STATE = HOME / ".cache/night-shift"
+
+
+def token():
+    # The Vikunja MCP entry Claude Code already holds, user scope or the ~/Projects local scope.
+    d = json.loads((HOME / ".claude.json").read_text())
+    s = d.get("mcpServers", {}).get("vikunja") or d["projects"][str(HOME / "Projects")]["mcpServers"]["vikunja"]
+    return s["headers"]["Authorization"]
+
+
+def api(method, path, body=None, **query):
+    url = API + path + ("?" + urllib.parse.urlencode(query) if query else "")
+    req = urllib.request.Request(url, method=method, data=json.dumps(body).encode() if body is not None else None,
+                                 headers={"Authorization": token(), "Content-Type": "application/json"})
+    with urllib.request.urlopen(req, timeout=30) as r:
+        raw = r.read()
+    return json.loads(raw) if raw else None
+
+
+def registry():
+    out = {}
+    for line in (VAULT / "07 Projects/registry.tsv").read_text().splitlines():
+        if line.strip() and not line.startswith("#"):
+            name, repo = line.split("\t", 1)
+            out[name] = Path(os.path.expanduser(repo.strip()))
+    return out
+
+
+PROMPT = """You are the night shift. Nobody is watching; the user reads your result in the morning.
+
+Task {ident} in project "{project}": {title}
+{description}
+
+Where you are: {where}
+{handoff}
+Project memory (canonical, in the vault): {vault_dir} — read Notes.md, the top of LOG.md, PLAN.md if
+present and the Constraint lines in DECISIONS.md before acting.
+
+Rules:
+- Prepare, never act for the user: no sending emails or messages, no submitting forms, no purchases,
+  no git push, no PRs, no decisions the board leaves to the user. Drafts and research notes go in
+  {vault_dir}.
+- Never fabricate names, numbers or citations. Cite sources for every external fact.
+- Respect the vault's rules (`{vault}/CLAUDE.md`): don't touch 01 Fleeting Notes/, 02 Sources/ or
+  06 Daily Notes/; don't create Base Notes.
+- If the task turns out blocked, already done, or needs the user, stop early and say so.
+- Before finishing, prepend a dated LOG.md entry in {vault_dir} in that file's format, marked
+  "(night shift, {ident})". Don't commit the vault.
+
+Your final message is posted as a comment on the task and handed to the next night-shift agent on
+this project. In under 200 words: what you did, where the output is (branch, commits, files), what
+you're unsure of, and what the user should do next. Then, only for follow-up work an agent could do
+unattended, up to 3 lines of the form `FOLLOW-UP: <task title> -- <one-line description>`; the user
+decides whether they run."""
+
+LIMIT = re.compile(r"usage limit|limit reached|hit your limit", re.I)
+
+
+def run(task, project, repos):
+    ident, title = task["identifier"], task["title"]
+    vault_dir = VAULT / "07 Projects" / project
+    repo = repos.get(project)
+    if repo and (repo / ".git").exists():
+        wt = STATE / "worktrees" / ident
+        branch = f"night/{ident}"
+        if not wt.exists():
+            wt.parent.mkdir(parents=True, exist_ok=True)
+            subprocess.run(["git", "-C", repo, "worktree", "add", "-b", branch, wt, "HEAD"], check=True)
+        cwd = wt
+        git = lambda *a: subprocess.run(["git", "-C", wt, "rev-parse", "--path-format=absolute", *a],
+                                        capture_output=True, text=True, check=True).stdout.strip()
+        common = git("--git-common-dir")
+        # Commits write into the main repo's .git. Only these parts, so hooks and config stay read-only.
+        git_writes = [f"{common}/objects", f"{common}/refs", f"{common}/logs", git("--git-dir")]
+        where = (f"{wt}, a git worktree of {repo} on branch {branch}. Commit your work here in small "
+                 f"commits; the user reviews the branch.")
+    else:
+        vault_dir.mkdir(exist_ok=True)
+        cwd = vault_dir
+        git_writes = []
+        where = f"{vault_dir} (this project has no code repo)."
+    prompt = PROMPT.format(ident=ident, project=project, title=title,
+                           description=task.get("description") or "(no description)",
+                           where=where, vault_dir=vault_dir, vault=VAULT, handoff=handoff(project))
+    # Edit(//abs/**) also covers Write; a Write(path) rule matches nothing. The sandbox confines Bash
+    # writes to the working dirs (cwd + --add-dir) with no network; refuse to run without bwrap
+    # rather than fall back to unsandboxed Bash. dontAsk denies anything else outright.
+    sandbox = {"enabled": True, "autoAllowBashIfSandboxed": True,
+               "allowUnsandboxedCommands": False, "failIfUnavailable": True,
+               "filesystem": {"allowWrite": git_writes}}
+    cmd = ["claude", "-p", prompt, "--max-budget-usd", BUDGET, "--permission-mode", "dontAsk",
+           "--settings", json.dumps({"sandbox": sandbox}),
+           "--add-dir", str(vault_dir),
+           "--allowedTools", "Read", "Glob", "Grep", "WebSearch", "WebFetch", "Bash",
+           f"Edit(/{cwd}/**)", f"Edit(/{vault_dir}/**)",
+           "--disallowedTools", "Bash(git push:*)", "Bash(gh:*)", "Bash(curl:*)", "Bash(wget:*)",
+           "--strict-mcp-config"]
+    try:
+        r = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, timeout=TIMEOUT)
+        out = r.stdout.strip() or f"(no output; exit {r.returncode})\n{r.stderr[-1500:]}"
+        if r.returncode and LIMIT.search(out):
+            return None
+        if r.returncode:
+            out = f"**Night shift exited {r.returncode}.**\n\n{out}"
+    except subprocess.TimeoutExpired:
+        out = f"**Night shift timed out after {TIMEOUT // 60} min.** Partial work, if any, is in {cwd}."
+    (STATE / "runs").mkdir(parents=True, exist_ok=True)
+    (STATE / "runs" / f"{date.today()}-{ident}.md").write_text(out)
+    (STATE / "handoff").mkdir(exist_ok=True)
+    (STATE / "handoff" / f"{project}.md").write_text(f"From {ident} ({title}), {date.today()}:\n\n{out}")
+    return out
+
+
+def handoff(project):
+    f = STATE / "handoff" / f"{project}.md"
+    if not f.exists():
+        return ""
+    return f"Handoff from the previous night-shift agent on this project (check it against LOG.md):\n{f.read_text()}\n"
+
+
+def next_task():
+    items = api("GET", "/tasks", filter=f"labels in {AGENT_OK} && done = false",
+                sort_by="priority", order_by="desc")["items"]
+    return items[0] if items else None
+
+
+def main():
+    # Cron has no login session: use the long-lived `claude setup-token` token eod already keeps.
+    tok = HOME / ".config/claude-eod/token"
+    if tok.exists():
+        os.environ["CLAUDE_CODE_OAUTH_TOKEN"] = tok.read_text().strip()
+    projects = {p["id"]: p["title"] for p in api("GET", "/projects")["items"]}
+    if "--dry-run" in sys.argv:
+        for t in api("GET", "/tasks", filter=f"labels in {AGENT_OK} && done = false",
+                     sort_by="priority", order_by="desc")["items"]:
+            print(t["identifier"], projects[t["project_id"]], "—", t["title"])
+        return
+    repos = registry()
+    h, m = map(int, UNTIL.split(":"))
+    cutoff = datetime.now().replace(hour=h, minute=m, second=0, microsecond=0)
+    done = 0
+    while done < MAX_TASKS and datetime.now() < cutoff:
+        t = next_task()
+        if t is None:
+            time.sleep(600)
+            continue
+        project = projects.get(t["project_id"]) or api("GET", f"/projects/{t['project_id']}")["title"]
+        out = run(t, project, repos)
+        if out is None:
+            print(f"{datetime.now():%H:%M} usage limit on {t['identifier']}; stopping, it stays agent-ok")
+            break
+        done += 1
+        api("POST", f"/tasks/{t['id']}/comments", {"comment": f"<p><b>Night shift {date.today()}</b></p><pre>{html.escape(out)}</pre>"})
+        api("POST", f"/tasks/{t['id']}/labels", {"label_id": REVIEW})
+        api("DELETE", f"/tasks/{t['id']}/labels/{AGENT_OK}")
+        for title, _, desc in re.findall(r"^FOLLOW-UP:\s*(.+?)(\s+--\s+(.*))?$", out, re.M)[:3]:
+            new = api("POST", f"/projects/{t['project_id']}/tasks",
+                      {"title": title.strip(), "description": f"<p>{html.escape(desc)}</p><p>Proposed by the night shift on {t['identifier']}.</p>"})
+            api("POST", f"/tasks/{new['id']}/labels", {"label_id": PROPOSED})
+
+
+if __name__ == "__main__":
+    main()
