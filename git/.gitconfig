@@ -4,6 +4,7 @@
 [core]
 	autocrlf = input
 	pager = delta
+	hooksPath = ~/.config/git/hooks
 [credential]
 	helper = store
 [interactive]

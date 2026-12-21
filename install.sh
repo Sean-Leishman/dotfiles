@@ -36,9 +36,9 @@ done
 if [ -n "${STOW_FOLDERS:-}" ]; then
   IFS=',' read -r -a STOWED_FOLDERS <<< "$STOW_FOLDERS"
 elif [ "$SERVER" -eq 1 ]; then
-  STOWED_FOLDERS=(bash profile zsh git jj nvim tmux oh-my-posh gdb bin opencode tuicr claude)
+  STOWED_FOLDERS=(bash profile zsh git jj nvim tmux oh-my-posh gdb bin opencode tuicr claude agents codex)
 else
-  STOWED_FOLDERS=(bash profile zsh git jj nvim tmux oh-my-posh gdb hypr waybar alacritty rofi walker waypaper bin opencode tuicr claude)
+  STOWED_FOLDERS=(bash profile zsh git jj nvim tmux oh-my-posh gdb hypr waybar alacritty rofi walker waypaper bin opencode tuicr claude agents codex)
 fi
 
 # The subset of packages/<distro>.txt worth having with no display attached.
@@ -296,12 +296,22 @@ configure_claude_settings() {
   mkdir -p "$HOME/.claude"
   [ -s "$f" ] || echo '{}' >"$f"
   tmp=$(mktemp)
-  if jq '.tui = "fullscreen"' "$f" >"$tmp"; then
+  # attribution: the no-AI-attribution rule as a setting, not prose. The guard hook is added once.
+  if jq '.tui = "fullscreen"
+      | .attribution = {"commit": "", "pr": ""}
+      | .hooks.PreToolUse = ((.hooks.PreToolUse // [])
+          | if any(.[]; any(.hooks[]?; .command | test("agent-guard"))) then .
+            else . + [{"matcher": "Bash", "hooks": [{"type": "command", "command": "$HOME/.local/scripts/agent-guard", "timeout": 5}]}] end)' \
+      "$f" >"$tmp"; then
     mv "$tmp" "$f"
-    log "Claude Code: tui = fullscreen"
+    log "Claude Code: tui = fullscreen, attribution off, agent-guard hook"
   else
     rm -f "$tmp"
     warn "~/.claude/settings.json is not valid JSON; left it alone (set \"tui\": \"fullscreen\" by hand)"
+  fi
+  # Codex reads ~/.codex/AGENTS.md, not ~/.claude/CLAUDE.md: point it at the same global rules.
+  if [ -d "$HOME/.codex" ]; then
+    ln -sfn "$DOTFILES_DIR/claude/.claude/CLAUDE.md" "$HOME/.codex/AGENTS.md"
   fi
 }
 

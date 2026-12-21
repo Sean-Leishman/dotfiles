@@ -1,0 +1,88 @@
+#!/usr/bin/env python3
+"""Claude Code PreToolUse hook for Bash: deny catastrophic commands, ask before destructive ones.
+
+Deterministic and token-free. gstack's equivalent guard caught 98.1% of destructive commands
+with 0.39% false stops on 254k replayed agent commands; this is a smaller pattern set.
+Reads the hook JSON on stdin; prints a permission decision, or nothing to allow.
+"""
+import json
+import re
+import sys
+
+SAFE_RM_TARGET = re.compile(r"^(/tmp/|/var/tmp/|\.?/?(node_modules|dist|build|target|__pycache__|\.pytest_cache)/?$)")
+
+DENY = [
+    (r"\bgit\s+push\b(?=.*\s(--force|-f)(\s|$))(?!.*--force-with-lease)", "force-push: use --force-with-lease, and only on your own branch"),
+    (r"\brm\s+-[a-zA-Z]*r[a-zA-Z]*\s+(-[a-zA-Z]+\s+)*(/|~|\$HOME|/\*|~/\*)(\s|$)", "recursive delete of / or home"),
+    (r"\bdrop\s+database\b", "DROP DATABASE"),
+    (r"\bmkfs(\.\w+)?\b|\bdd\b.*\bof=/dev/", "writes a raw device"),
+    (r"\bgit\s+push\b.*\s:(main|master)\b|\bgit\s+push\b.*--delete\s+(\S+\s+)?(main|master)\b", "deletes the remote main branch"),
+]
+
+ASK = [
+    (r"\bgit\s+push\b.*--force-with-lease", "force-push (with lease)"),
+    (r"\bgit\s+reset\s+--hard\b", "git reset --hard discards uncommitted work"),
+    (r"\bgit\s+clean\s+-[a-zA-Z]*f", "git clean deletes untracked files"),
+    (r"\bgit\s+(checkout\s+--\s+\.|restore\s+(--\S+\s+)*\.)(\s|$)", "discards all working-tree changes"),
+    (r"\bgit\s+branch\s+-D\b", "force-deletes a branch"),
+    (r"\bgit\s+stash\s+(drop|clear)\b", "deletes stashed work"),
+    (r"\bgit\s+push\b.*\s(origin\s+)?(main|master)(\s|$)", "pushes straight to main"),
+    (r"\b(drop\s+table|truncate\s+table|truncate\s+\w+\s*;)", "drops or truncates a table"),
+    (r"\bdelete\s+from\s+\w+\s*(;|$|\")", "DELETE without WHERE"),
+    (r"\b(chmod|chown)\s+-[a-zA-Z]*R", "recursive permission change"),
+    (r"\bgh\s+(repo\s+delete|pr\s+merge|release\s+delete)\b", "outward-facing GitHub action"),
+    (r"\b(npm|pnpm|yarn|cargo|twine|uv)\s+publish\b", "publishes a package"),
+]
+
+
+def rm_targets_all_safe(cmd):
+    m = re.search(r"\brm\s+-[a-zA-Z]*r[a-zA-Z]*\s+(.*)", cmd)
+    if not m:
+        return True
+    targets = [t for t in re.split(r"[\s;&|]+", m.group(1)) if t and not t.startswith("-")]
+    return bool(targets) and all(SAFE_RM_TARGET.match(t) for t in targets)
+
+
+HEREDOC = re.compile(r"(?P<head>[^\n]*<<-?\s*['\"]?(?P<tag>\w+)['\"]?[^\n]*\n)(?P<body>.*?\n)(?P=tag)\b", re.DOTALL)
+
+
+def strip_data_heredocs(cmd):
+    """Drop heredoc bodies that are data (file contents, Python input), keep ones fed to a shell."""
+    def repl(m):
+        if re.search(r"\b(ba|z|da)?sh\b(\s+-\w+)*\s*<<", m.group("head")):
+            return m.group(0)
+        return m.group("head") + m.group("tag")
+    return HEREDOC.sub(repl, cmd)
+
+
+def decide(cmd):
+    cmd = strip_data_heredocs(cmd)
+    for pattern, reason in DENY:
+        if re.search(pattern, cmd, re.IGNORECASE):
+            return "deny", reason
+    for pattern, reason in ASK:
+        if re.search(pattern, cmd, re.IGNORECASE):
+            return "ask", reason
+    if not rm_targets_all_safe(cmd):
+        return "ask", "recursive delete outside a temp or build folder"
+    return None, None
+
+
+def main():
+    try:
+        event = json.load(sys.stdin)
+    except json.JSONDecodeError:
+        return 0
+    cmd = (event.get("tool_input") or {}).get("command") or ""
+    decision, reason = decide(cmd)
+    if decision:
+        print(json.dumps({"hookSpecificOutput": {
+            "hookEventName": "PreToolUse",
+            "permissionDecision": decision,
+            "permissionDecisionReason": f"agent-guard: {reason}",
+        }}))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

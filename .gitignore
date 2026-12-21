@@ -4,3 +4,4 @@ tmux/.config/tmux/plugins/
 
 # jj per-repo configs keyed by local repo hash; machine-specific
 jj/.config/jj/repos/
+__pycache__/

@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+# Global git hooks via core.hooksPath. Setting hooksPath makes git skip .git/hooks, so every
+# hook here first runs the repo's own hook of the same name, if it has one.
+name=$(basename "$0")
+local_hook="$(git rev-parse --git-common-dir)/hooks/$name"
+if [ -x "$local_hook" ]; then
+  "$local_hook" "$@" || exit $?
+fi
+
+if [ "$name" = commit-msg ] && [ "$(git config --bool hooks.allowAiAttribution)" != true ]; then
+  if grep -qiE '^co-authored-by:.*(claude|anthropic|codex|openai|chatgpt|copilot|gemini|cursor)|generated with \[?(claude|codex|cursor)' "$1"; then
+    echo "commit-msg: AI attribution line in the message; remove it." >&2
+    echo "  (A repo that requires AI disclosure can opt out: git config hooks.allowAiAttribution true)" >&2
+    exit 1
+  fi
+fi
+exit 0

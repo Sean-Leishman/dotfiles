@@ -1,0 +1,23 @@
+# Destructive-command guard for Codex: a prefix-match port of ~/.local/scripts/agent-guard
+# (the Claude Code hook). Codex matches command-word prefixes, not regexes, so flags placed
+# after other arguments (git push origin x --force) are not caught here; Claude's hook catches those.
+
+# forbidden: never run
+prefix_rule(pattern=["git", "push", ["--force", "-f"]], decision="forbidden")
+prefix_rule(pattern=["rm", ["-rf", "-fr", "-r", "-R"], ["/", "~", "/*"]], decision="forbidden")
+prefix_rule(pattern=["mkfs"], decision="forbidden")
+
+# prompt: ask first
+prefix_rule(pattern=["git", "push", "--force-with-lease"], decision="prompt")
+prefix_rule(pattern=["git", "reset", "--hard"], decision="prompt")
+prefix_rule(pattern=["git", "clean"], decision="prompt")
+prefix_rule(pattern=["git", "checkout", "--", "."], decision="prompt")
+prefix_rule(pattern=["git", "restore", "."], decision="prompt")
+prefix_rule(pattern=["git", "branch", "-D"], decision="prompt")
+prefix_rule(pattern=["git", "stash", ["drop", "clear"]], decision="prompt")
+prefix_rule(pattern=["git", "push", "origin", ["main", "master"]], decision="prompt")
+prefix_rule(pattern=["rm", ["-rf", "-fr", "-r", "-R"]], decision="prompt")
+prefix_rule(pattern=[["chmod", "chown"], "-R"], decision="prompt")
+prefix_rule(pattern=["gh", "pr", "merge"], decision="prompt")
+prefix_rule(pattern=["gh", ["repo", "release"], "delete"], decision="prompt")
+prefix_rule(pattern=[["npm", "pnpm", "yarn", "cargo", "twine", "uv"], "publish"], decision="prompt")
