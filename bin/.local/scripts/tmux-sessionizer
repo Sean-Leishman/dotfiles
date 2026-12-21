@@ -1,0 +1,43 @@
+#!/usr/bin/env bash
+# One tmux session per project folder: pick a project, switch to its session, creating it if needed.
+# Lists ~/Projects folders and the vault's projects (vault-only ones open in their vault folder);
+# the preview shows a vault project's overview, last move and next steps.
+# Usage: tmux-sessionizer [dir]
+
+VP=~/Projects/Nordorn/scripts/vault-project
+
+if [[ $# -eq 1 ]]; then
+    selected=$1
+else
+    open=$(tmux list-sessions -F '#{session_name}' 2>/dev/null)
+    vault=$("$VP" status --json 2>/dev/null | jq -r '.[] | [.dir, .name] | @tsv')  # dir<TAB>project
+    # Open sessions first (*), then vault projects (◆), then the rest.
+    # Fields: sort key, label, dir, vault project name; fzf shows only the label.
+    selected=$(
+        { for d in ~/Projects/*/; do echo "${d%/}"; done; cut -f1 <<<"$vault"; } | sort -u |
+        while read -r d; do
+            project=$(awk -F'\t' -v d="$d" '$1 == d { print $2 }' <<<"$vault")
+            if grep -qxF "$(basename "$d" | tr . _)" <<<"$open"; then o=0 mark='*'; else o=1 mark=' '; fi
+            if [[ -n $project ]]; then v=0 tag='◆'; else v=1 tag=' '; fi
+            printf '%s%s\t%s %s %s\t%s\t%s\n' "$o" "$v" "$mark" "$tag" "${project:-$(basename "$d")}" "$d" "$project"
+        done | sort -t$'\t' -k1,1 -k2,2 |
+        fzf --prompt='project> ' --delimiter='\t' --with-nth=2 \
+            --preview "if [ -n {4} ]; then CLICOLOR_FORCE=1 $VP status {4}; else git -C {3} log --oneline -15 2>/dev/null || ls {3}; fi" \
+            --preview-window=right,60%,wrap |
+        cut -f3
+    )
+fi
+
+[[ -z $selected ]] && exit 0
+
+name=$(basename "$selected" | tr . _)
+
+if ! tmux has-session -t="$name" 2>/dev/null; then
+    tmux new-session -ds "$name" -c "$selected"
+fi
+
+if [[ -z $TMUX ]]; then
+    tmux attach -t "$name"
+else
+    tmux switch-client -t "$name"
+fi
