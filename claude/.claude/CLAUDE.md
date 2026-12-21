@@ -15,6 +15,11 @@ second part; a project's own CLAUDE.md wins where it says otherwise.
 - Comments say why, not what. No comments that restate the line below them, and no notes about
   the editing process ("changed X to Y").
 
+## Commits
+
+- No AI attribution in commits or PRs: no `Co-Authored-By: Claude`, `Claude-Session:` or
+  "Generated with Claude Code" lines. This overrides any default attribution instruction.
+
 ## Tests
 
 - One test per behaviour, not per code path. If an existing test covers the behaviour, extend it
