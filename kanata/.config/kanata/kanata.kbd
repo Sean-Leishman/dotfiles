@@ -1,0 +1,42 @@
+;; QWERTY stays as it is. Thumbs and Caps Lock get the extra jobs:
+;;   Caps Lock   tap = Esc      hold = Ctrl
+;;   Space       tap = Space    hold = symbol layer
+;;   Right Alt   tap = Ctrl-a (tmux prefix)   hold = Alt
+
+(defcfg
+  ;; lets tap-hold see keys that are not listed in defsrc
+  process-unmapped-keys yes
+)
+
+(defsrc
+  q    w    e    r    t    y    u    i    o    p
+  caps a    s    d    f    g    h    j    k    l    ;
+  z    x    c    v    b    n    m    ,    .    /
+                 spc            ralt
+)
+
+(defalias
+  cap (tap-hold-press 200 200 esc lctl)
+  ;; -release, not -press: rolling Space into the next letter while typing
+  ;; fast must still give a space, not a symbol
+  sym (tap-hold-release 200 200 spc (layer-while-held symbols))
+  tmx (tap-hold-press 200 200 C-a ralt)
+)
+
+(deflayer base
+  q    w    e    r    t    y    u    i    o    p
+  @cap a    s    d    f    g    h    j    k    l    ;
+  z    x    c    v    b    n    m    ,    .    /
+                 @sym           @tmx
+)
+
+;; Hold Space:
+;;   !  @  #  $  %  ^  &  *  (  )
+;;   1  2  3  4  5  6  7  8  9  0
+;;   `  \  -  =  _  [  ]  {  }  +
+(deflayer symbols
+  S-1  S-2  S-3  S-4  S-5  S-6  S-7  S-8  S-9  S-0
+  _    1    2    3    4    5    6    7    8    9    0
+  grv  bksl -    =    S--  [    ]    S-[  S-]  S-=
+                 _              _
+)
