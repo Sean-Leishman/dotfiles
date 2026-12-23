@@ -1,43 +1,61 @@
 #!/usr/bin/env bash
 # One tmux session per project folder: pick a project, switch to its session, creating it if needed.
-# Lists ~/Projects folders and the vault's projects (vault-only ones open in their vault folder);
+# Lists every open session, most recent first (so Enter straight away goes back to the previous one),
+# then the vault's projects (vault-only ones open in their vault folder) and other ~/Projects folders;
 # the preview shows a vault project's overview, last move and next steps.
 # Usage: tmux-sessionizer [dir]
 
 VP=~/Projects/Nordorn/scripts/vault-project
+CACHE=~/.cache/tmux-sessionizer.tsv  # dir<TAB>project, by project
+
+refresh_cache() {
+    local vault
+    vault=$("$VP" status --json 2>/dev/null | jq -r '.[] | [.dir, .name] | @tsv' | sort -t$'\t' -k2)
+    [[ -n $vault ]] && mkdir -p ~/.cache && echo "$vault" >"$CACHE"
+}
 
 if [[ $# -eq 1 ]]; then
     selected=$1
+    name=$(basename "$selected" | tr . _)
 else
-    open=$(tmux list-sessions -F '#{session_name}' 2>/dev/null)
-    vault=$("$VP" status --json 2>/dev/null | jq -r '.[] | [.dir, .name] | @tsv')  # dir<TAB>project
-    # Open sessions first (*), then vault projects (◆), then the rest.
-    # Fields: sort key, label, dir, vault project name; fzf shows only the label.
-    selected=$(
-        { for d in ~/Projects/*/; do echo "${d%/}"; done; cut -f1 <<<"$vault"; } | sort -u |
-        while read -r d; do
-            project=$(awk -F'\t' -v d="$d" '$1 == d { print $2 }' <<<"$vault")
-            if grep -qxF "$(basename "$d" | tr . _)" <<<"$open"; then o=0 mark='*'; else o=1 mark=' '; fi
-            if [[ -n $project ]]; then v=0 tag='◆'; else v=1 tag=' '; fi
-            printf '%s%s\t%s %s %s\t%s\t%s\n' "$o" "$v" "$mark" "$tag" "${project:-$(basename "$d")}" "$d" "$project"
-        done | sort -t$'\t' -k1,1 -k2,2 |
-        fzf --prompt='project> ' --delimiter='\t' --with-nth=2 \
-            --preview "if [ -n {4} ]; then CLICOLOR_FORCE=1 $VP status {4}; else git -C {3} log --oneline -15 2>/dev/null || ls {3}; fi" \
+    # vault-project is too slow to wait for: show its last answer and update it for next time.
+    # HUP is ignored and output detached so that closing the popup neither kills this nor waits for it.
+    [[ -e $CACHE ]] || refresh_cache
+    (trap '' HUP; refresh_cache) </dev/null &>/dev/null &
+
+    # Open sessions (*), then vault projects (◆), then the rest. The current session sorts last of the open ones.
+    # Fields: label, dir, session name, vault project name; fzf shows only the label.
+    IFS=$'\t' read -r selected name < <(
+        awk -F'\t' -v OFS='\t' '
+            function session(dir) { sub(/.*\//, "", dir); gsub(/\./, "_", dir); return dir }
+            function row(mark, label, dir, name, project) {
+                print mark " " (project ? "◆ " project : "  " label), dir, name, project
+            }
+            FILENAME == ARGV[1] { project[session($1)] = $2; next }
+            FILENAME == ARGV[2] { open[$2]; row("*", $2, $3, $2, project[$2]); next }
+            !seen[$1]++ && !(session($1) in open) {
+                label = $1; sub(/.*\//, "", label)
+                row(" ", label, $1, session($1), project[session($1)])
+            }
+        ' <(cat "$CACHE" 2>/dev/null) \
+          <(tmux list-sessions -F "#{?#{==:#{session_id},\$${TMUX##*,}},0,#{session_last_attached}}"$'\t#{session_name}\t#{session_path}' 2>/dev/null | sort -rn) \
+          <(cut -f1 "$CACHE" 2>/dev/null; for d in ~/Projects/*/; do echo "${d%/}"; done) |
+        fzf --prompt='project> ' --delimiter='\t' --with-nth=1 \
+            --preview "if [ -n {4} ]; then CLICOLOR_FORCE=1 $VP status {4}; else git -C {2} log --oneline -15 2>/dev/null || ls {2}; fi" \
             --preview-window=right,60%,wrap |
-        cut -f3
+        cut -f2,3
     )
 fi
 
 [[ -z $selected ]] && exit 0
 
-name=$(basename "$selected" | tr . _)
-
 if ! tmux has-session -t="$name" 2>/dev/null; then
     tmux new-session -ds "$name" -c "$selected"
 fi
 
+# The trailing colon keeps a dot in the name from being read as a pane.
 if [[ -z $TMUX ]]; then
-    tmux attach -t "$name"
+    tmux attach -t "=$name:"
 else
-    tmux switch-client -t "$name"
+    tmux switch-client -t "=$name:"
 fi
