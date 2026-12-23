@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# Pick a running agent from any tmux session and jump to its pane. Agents waiting on you come first,
+# so Enter straight away goes to the one that needs you; the preview is the agent's live screen.
+# States come from the agenmux tmux plugin.
+
+pane=$(
+    ~/.tmux/plugins/agenmux/target/release/agenmux list |
+    # In: pane id, session:window.pane, agent, state, folder, subject. Out: sort key, pane id, label.
+    awk -F'\t' -v OFS='\t' -v current="$(tmux display-message -p '#{pane_id}')" '
+        BEGIN { rank["blocked"] = 1; rank["working"] = 2; rank["idle"] = 3
+                color[1] = 31; color[2] = 33; color[3] = 32 }
+        $1 != current {
+            r = rank[$4]; sub(/\.[0-9]+$/, "", $2)
+            print r, $1, sprintf("\033[%dm%-8s\033[0m %-20s %s", color[r], $4, $2, $6)
+        }' |
+    sort -s -t$'\t' -k1,1 |
+    # The preview's $(...) drops the blank lines below the agent's output, which would fill the window.
+    fzf --ansi --prompt='agent> ' --delimiter='\t' --with-nth=3 \
+        --preview 'printf "%s\n" "$(tmux capture-pane -ep -t {2})"' --preview-window=down,60%,follow |
+    cut -f2
+)
+
+[[ -n $pane ]] && tmux switch-client -t "$pane"
