@@ -21,7 +21,7 @@ To remove one later, run `stow -t ~ -D tmux-agents` in this repo, then restart t
 | Key | Does |
 |---|---|
 | `prefix s` | Pick a project: one session per `~/Projects` folder, most recent first (`tmux-sessionizer`) |
-| `prefix e` | Pick a running agent, those waiting on you first, then the ones on [other machines](ai.md#lanes) (`tmux-agents`) |
+| `prefix e` | Pick a running agent, those waiting on you first, then the ones on [other machines](ai.md#lanes). `free+bg`: you can talk to it, but its subagents or background commands are still running (`tmux-agents`) |
 | `prefix a` | Open the agent sidebar or go to it; from inside it, go back to your pane. `q` in the sidebar closes it everywhere |
 | `prefix R` | Review this pane's diff in tuicr; your comments are pasted back into the pane |
 | `prefix c` | New window in the current folder |
@@ -37,6 +37,7 @@ Scrollback is 25,000 lines. Closing a session's last window goes to the last-use
 ## Sidebar
 
 agenmux lists every session, window and pane, with each agent's state. Settings: `tmux/.config/agenmux/config.toml`.
+A Claude counts as working until its subagents and background commands finish too (`agents/claude.conf` there; `prefix r` applies changes to it).
 
 Click a pane to jump to it, or a header to fold it. `Enter` jumps, `/` searches, `f` hides idle agents, `.` shows agents only, `oa` starts a [lane](ai.md#lanes), `?` lists the rest.
 
