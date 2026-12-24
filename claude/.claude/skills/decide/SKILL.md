@@ -1,10 +1,10 @@
 ---
-name: pick-next
-description: "A menu of what's waiting on the user and what to start next: accept, change or drop finished tasks, then choose the next ones. Use for /pick-next, in a meta thread or any project session."
+name: decide
+description: "A menu of what's waiting on the user and what to start next: accept, change or drop finished tasks, then choose the next ones. Use for /decide, in a meta thread or any project session."
 disable-model-invocation: true
 ---
 
-# Pick next
+# Decide
 
 Ask with the AskUserQuestion tool, never as a list to answer in text. The user may be on a phone, seeing only the menu, so each question must make sense alone.
 
