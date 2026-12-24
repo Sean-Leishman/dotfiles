@@ -14,7 +14,36 @@ time, and keeps each one on the Agent Board (`prefix B`), where you see what nee
 starts on the bugs without asking. Nothing merges until you answer "accept T3"; "redo T3: why" sends it back.
 The meta thread's window moves in with its lanes, and Claude lanes it starts are called `meta: <lane>`. A project can have two, each with its own area.
 
-Or run lanes by hand:
+### Starting a meta thread
+
+One per project, for a project with a list of tasks to get through. First check that the repo is ready, because lanes start from its last commit:
+
+- the main checkout is up to date, with nothing uncommitted that a lane would need;
+- `AGENTS.md` has a `## How to verify` section, and `Todo.md` has tasks an agent could prove done.
+
+Then open the project (`prefix s`) and run:
+
+```
+claude --name meta --autocompact 200k "be the meta thread for this project"
+```
+
+For one of two, add the area: `"be the meta thread for this project's animation"`. It proposes a numbered batch, and starts when you say go.
+From then on you answer it with "accept T3", "redo T3: why" or "drop T3". To stop, say "finish what's running, then stop".
+
+### Keeping its context small
+
+What matters is on the Agent Board and in the lanes, so the conversation can be thrown away.
+
+- **`--autocompact 200k`** makes Claude summarise at 200,000 tokens. The default can be about 400,000.
+  After a restart, type `/autocompact 200k`, because the tmux restore reopens the conversation without the option.
+- **`/clear` after each batch**, then "be the meta thread for this project" again. It picks up from the board. Running lanes aren't affected.
+- **Ask elsewhere.** Open another session for how and why questions, and for pasting logs. Tell the meta thread only what changes a task.
+- **`/context`** shows how full it is.
+
+It is told to do its part: read diffs and logs through subagents, and write what you say about a task on its card.
+
+### Lanes by hand
+
 
 | Command | Does |
 |---|---|
