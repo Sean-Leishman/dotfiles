@@ -1,22 +1,34 @@
 # AI agents
 
-Claude Code and Codex run in ordinary tmux panes. *Lanes* let several work on one repo at once. The sidebar, pickers, review key,
-and what comes back after a restart are in [tmux.md](tmux.md).
+Claude Code and Codex run in ordinary tmux panes. The sidebar, pickers, review key, and what comes back after a restart
+are in [tmux.md](tmux.md).
 
-## Lanes
+## Which way to work
 
-A lane is one piece of work you could review and merge on its own: one agent, one checkout, one tmux window in
-the `<repo> lanes` session, so the sidebar lists lanes apart from the sessions you start yourself. Ask Claude to "split this into lanes" and the `lanes` skill makes that session the
-orchestrator: it proposes the split, waits for your go, briefs each lane and checks the diffs.
+Size decides. Take the first row that fits:
 
-To keep a project moving, ask for a "meta thread": it works through batches of `Todo.md` tasks you approve, two lanes at a
-time, and keeps each one on the Agent Board (`prefix B`), where you see what needs you. Each morning it also looks for new failures and issues, and
-starts on the bugs without asking. Nothing merges until you answer "accept ruck-fix"; "redo ruck-fix: why" sends it back.
-The meta thread's window moves in with its lanes, and Claude lanes it starts are called `meta: <lane>`. A project can have two, each with its own area.
+| The work | What to do |
+|---|---|
+| A question | Ask in any session. `/how` explains how code works; `/why` finds the reason behind it |
+| A change you could read in one message | Ask in any session |
+| One piece you'd review on its own | Give it a lane: a card on the [Agent Board](#the-agent-board), or `agent-lane new` |
+| Several pieces, all known now | Ask Claude to "split this into lanes" |
+| A list of tasks to get through over days | Start a [meta thread](#meta-thread) |
 
-### Starting a meta thread
+Not sure? `/playbook <task>` picks for you and gives the steps. `/plan-work` plans before anything is built, and `/catch-up`
+says where a project stands.
 
-One per project, for a project with a list of tasks to get through. First check that the repo is ready, because lanes start from its last commit:
+A *lane* is one agent with its own checkout and tmux window, so several can work on one repo at once.
+
+## Meta thread
+
+A Claude session that runs the lanes for you, so you talk to it and not to each agent. It takes tasks from `Todo.md` in
+batches you approve, keeps two lanes working, checks what they did, and brings you the decisions. Each morning it also looks
+for new failures and issues, and starts on bugs it can reproduce without asking. Nothing merges until you accept it.
+
+### Start one
+
+Lanes start from the repo's last commit, so first check that:
 
 - the main checkout is up to date, with nothing uncommitted that a lane would need;
 - `AGENTS.md` has a `## How to verify` section, and `Todo.md` has tasks an agent could prove done.
@@ -27,29 +39,56 @@ Then open the project (`prefix s`) and run:
 claude --name meta --autocompact 200k "be the meta thread for this project"
 ```
 
-For one of two, add the area: `"be the meta thread for this project's animation"`. It proposes a batch of tasks, each with a short name such as `ruck-fix`, and starts when you say go. The name is also the lane's, so the sidebar and the board show it.
-To stop, say "finish what's running, then stop". In between, type `/decide` for a menu of what's finished and what to start next. Or answer in words:
+It proposes up to 6 tasks, each with a short name such as `ruck-fix`, and starts when you say go. The lane and its card use the
+same name. Its window moves to the `<repo> lanes` session, next to its lanes, which are called `meta: <lane>`.
+
+A project can have two if each has its own area: `"be the meta thread for this project's animation"`.
+
+### Answer it
+
+`/decide` gives you a menu of what's finished and what to start next. Or say it:
 
 | You say | It does |
 |---|---|
 | "accept ruck-fix" | Merges the lane into the main checkout, runs the checks there, removes the lane, ticks the task and moves the card to Done. Doesn't push |
 | "redo ruck-fix: why" | Sends your words to the same agent, which carries on in the same lane |
 | "drop ruck-fix" | Throws the lane and its card away. If there's unmerged work, it says what and asks first |
+| "finish what's running, then stop" | Starts nothing new |
 
-### Keeping its context small
+If a lane asks a question, answer it in the lane's own window: the meta thread won't answer for you.
+`/decide` works in any other project session too. There, the tasks you pick become Queued cards.
 
-What matters is on the Agent Board and in the lanes, so the conversation can be thrown away.
+### Keep its context small
+
+What matters is on the board and in the lanes, so the conversation can be thrown away.
 
 - **`--autocompact 200k`** makes Claude summarise at 200,000 tokens. The default can be about 400,000.
   After a restart, type `/autocompact 200k`, because the tmux restore reopens the conversation without the option.
 - **`/clear` after each batch**, then "be the meta thread for this project" again. It picks up from the board. Running lanes aren't affected.
-- **Ask elsewhere.** Open another session for how and why questions, and for pasting logs. Tell the meta thread only what changes a task.
+- **Ask elsewhere.** Use another session for how and why questions, and for pasting logs. Tell the meta thread only what changes a task.
 - **`/context`** shows how full it is.
 
-It is told to do its part: read diffs and logs through subagents, and write what you say about a task on its card.
+## The Agent Board
 
-### Lanes by hand
+One card per piece of agent work, across every project. `Todo.md` lists what a project could do; the board shows what agents
+are doing and what's waiting on you. It is one file in the vault, `08 Trackers/Agent Board.md`, shown in Obsidian, in
+tmux (`prefix B`) and on brotty's home page on the phone.
 
+| Column | How cards get there |
+|---|---|
+| Queued | You add them: **+ Card** on the phone, or a line in the file: `- [ ] **<project>** — <name>: <task>` |
+| Running, Needs you, Review | They follow the agent's session. A meta thread's cards reach Review only after it has checked the work |
+| Done | You tick them, or the meta thread does when you accept |
+
+- **Start a card** with ▶ Start on the phone, or `Enter` in `prefix B`. It opens in a lane named after the task's first four words,
+  or in the project's folder if that has no repo.
+  A meta thread starts its own cards. On any later card, `Enter` goes to its session.
+- **✓ Done only moves the card.** It doesn't merge. For that, use `/decide`, or merge it yourself and run `agent-lane done`.
+
+## Lanes
+
+A lane is one piece of work you could review and merge on its own. Lanes open in the `<repo> lanes` tmux session, so the sidebar
+lists them apart from the sessions you start yourself. Run these inside tmux, from the repo or any of its lanes:
 
 | Command | Does |
 |---|---|
@@ -62,22 +101,24 @@ It is told to do its part: read diffs and logs through subagents, and write what
 | `agent-lane meta [area]` | Run by an orchestrator: marks it as one, for the whole repo or an area, and moves its window in with the lanes |
 | `agent-lane list` | Every lane started from this machine and not done, on any machine, with its state. Works from any folder |
 
-Run these inside tmux, from the repo or any of its lanes.
+### On another machine
 
-**On another machine:** put `--on <ssh host>:<repo>` first, for example `agent-lane --on seanleishman@pop-os:Projects/Rugby new ruck-fix claude`.
+Put `--on <ssh host>:<repo>` first, for example `agent-lane --on seanleishman@pop-os:Projects/Rugby new ruck-fix claude`.
 The repo path is relative to the home folder there. The lane opens in a `<repo> lanes` tmux session there (`tmux attach -t '<repo> lanes'`)
 and keeps running if the connection drops. The machine needs tmux, a signed-in agent, and agenmux built in `~/.tmux/plugins/agenmux`.
 `agent-lane` itself is sent each time.
+
 `prefix e` lists the agents there too, including ones started by hand, and opens the one you pick over ssh. Leave it with `Ctrl-a Ctrl-a d`.
+
+### Good to know
 
 - **Where:** `~/Projects/.worktrees/<repo>/<lane>`: a jj workspace if the repo uses jj, else a git worktree on a branch named after the lane.
 - **What's in it:** tracked files as of the last commit. Uncommitted changes, `.env`, `.vault` and installed packages stay in the main checkout.
 - **Closing the window** or quitting the agent keeps the checkout. `agent-lane new` on the same lane goes back in with a new conversation; `claude --resume` in the folder reopens the old one.
 - **`done` refuses** if an agent is still working, if there are uncommitted edits, or if the lane has work that isn't in what the main checkout has checked out. A squash merge counts as unmerged. Ignored files in the lane are deleted.
 - **Dropping work** is by hand. git: `git worktree remove --force <dir>` and `git branch -D <lane>`. jj: `jj workspace forget <lane>`, then delete the folder.
+- **Merging and pushing:** lanes started from the board, or by a session that splits work into lanes, are told to commit and not to merge or push. Say so yourself in the prompt when you start one by hand.
 - **First lane in a repo:** Claude and Codex each ask once whether you trust it.
-
-`/decide` works in any project session. Outside a meta thread, the tasks you pick go on the Agent Board, where you start them.
 
 ## What's kept
 
