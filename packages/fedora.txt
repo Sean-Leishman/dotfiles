@@ -53,10 +53,25 @@ curl
 zsh
 tmux
 neovim
+tree-sitter-cli  # nvim-treesitter (main branch) compiles its parsers with it
 flatpak  # GUI apps from Flathub (see packages/flatpak.txt)
 zoxide   # used in .bashrc (zoxide init)
 fzf      # used in .bashrc (~/.fzf.bash)
 glow     # markdown TUI viewer (read Obsidian-vault .md files in the terminal)
+ripgrep  # rg: fast recursive grep (nvim Telescope live_grep uses it)
+fd-find  # fd: fast find; feeds fzf Ctrl-T / Alt-C in zsh/.zshrc
+btop     # resource monitor (aliased to `top`)
+duf      # df replacement (aliased to `df`)
+lazygit  # git TUI (aliased to `lg`)
+# Prebuilt here, so install_cargo_crates skips compiling them (same names as packages/cargo.txt).
+eza
+bat
+git-delta
+du-dust
+procs
+hyperfine
+tealdeer
+atuin
 
 # --- Rust toolchain + build deps for cargo-installed TUIs (see packages/cargo.txt) ---
 rustup                 # creates ~/.cargo/env (sourced by .profile); run `rustup-init -y` after

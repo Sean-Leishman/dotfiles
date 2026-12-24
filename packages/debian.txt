@@ -61,9 +61,12 @@ curl
 zsh
 tmux
 neovim
+tree-sitter-cli              # (CHECK) nvim-treesitter compiles parsers with it; else `npm i -g tree-sitter-cli`
 flatpak                      # GUI apps from Flathub (see packages/flatpak.txt)
 zoxide
 fzf
+ripgrep                      # rg: fast recursive grep
+fd-find                      # binary is `fdfind`; zsh/.zshrc aliases it to fd
 glow                         # (CHECK) markdown TUI viewer; may need charmbracelet apt repo
 btop                         # resource monitor (aliased to `top`); apt version is older
 duf                          # df replacement (aliased to `df`); apt version is older

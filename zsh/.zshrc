@@ -183,14 +183,34 @@ if command -v fzf >/dev/null; then
   fi
 fi
 
-# Use eza as ls when available, otherwise leave the builtin ls alone.
-command -v eza >/dev/null && alias ls=eza
+# fd for fzf's file lists: faster than find, skips .gitignore'd files, shows dotfiles.
+# Debian/Ubuntu ship the binary as fdfind.
+_fd=$(whence -p fd || whence -p fdfind)
+if [[ -n $_fd ]]; then
+  [[ $_fd == *fdfind ]] && alias fd=fdfind
+  export FZF_DEFAULT_COMMAND="$_fd --type f --hidden --follow --exclude .git"
+  export FZF_CTRL_T_COMMAND="$FZF_DEFAULT_COMMAND"
+  export FZF_ALT_C_COMMAND="$_fd --type d --hidden --follow --exclude .git"
+fi
+unset _fd
+
+# eza as ls (Omarchy's defaults): long listing, dirs first, icons when a terminal is attached.
+if command -v eza >/dev/null; then
+  alias ls='eza -lh --group-directories-first --icons=auto'
+  alias lsa='ls -a'
+  alias lt='eza --tree --level=2 --long --icons --git'
+  alias lta='lt -a'
+fi
 
 # --- Modern CLI tools (all guarded; a missing tool is just skipped) ---
 
 # bat: colourised cat + pager for man pages and fzf previews.
 if command -v bat >/dev/null; then
   alias cat='bat --paging=never'
+  # ansi: bat uses the terminal's own palette, so it follows the alacritty theme.
+  export BAT_THEME=ansi
+  # ff: fuzzy-find a file with a preview; prints the chosen path.
+  alias ff="fzf --preview 'bat --style=numbers --color=always {}'"
   export MANPAGER="sh -c 'col -bx | bat -l man -p'"
   export MANROFFOPT='-c'
   # show file contents in fzf Ctrl-T preview
