@@ -12,7 +12,7 @@ Running log of decisions made in this repo. Newest first.
 
 - `agent-lane --on <ssh host>:<repo>` sends the script over ssh instead of installing it, so there is one copy. Chosen over Herdr, which would replace the sidebar and doesn't do jj lanes.
 - The record of lanes stays on the machine that started them. The picker (`prefix e`) asks each machine in that record what is running, so agents started by hand there show up without anything linking back.
-- `systemd/tmux.service` starts tmux at boot on machines that enable it. Continuum's own restore and boot unit aren't used: its restore did nothing in 6 of 15 simulated restarts on pop-os; calling resurrect directly worked in 15 of 15.
+- `systemd/tmux-boot.service` starts tmux at boot on machines that enable it. Continuum's own restore and boot unit aren't used: its restore did nothing in 6 of 15 simulated restarts on pop-os; calling resurrect directly worked in 15 of 15.
 - pop-os has tmux 3.2a: it calls Codex "node", and without a UTF-8 locale (ssh commands have none) it prints tabs as "_".
 
 ### 2026-12-23 — agent lanes
