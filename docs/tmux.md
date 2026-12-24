@@ -22,7 +22,7 @@ To remove one later, run `stow -t ~ -D tmux-agents` in this repo, then restart t
 |---|---|
 | `prefix s` | Pick a project: one session per `~/Projects` folder, most recent first (`tmux-sessionizer`) |
 | `prefix e` | Pick a running agent, those waiting on you first, then the ones on [other machines](ai.md#lanes) (`tmux-agents`) |
-| `prefix a` | Open the agent sidebar or go to it; from inside it, close it everywhere |
+| `prefix a` | Open the agent sidebar or go to it; from inside it, go back to your pane. `q` in the sidebar closes it everywhere |
 | `prefix R` | Review this pane's diff in tuicr; your comments are pasted back into the pane |
 | `prefix c` | New window in the current folder |
 | `prefix \|` / `prefix -` | Split side by side / one above the other, in the current folder |
