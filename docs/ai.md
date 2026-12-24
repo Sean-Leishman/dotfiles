@@ -6,13 +6,13 @@ and what comes back after a restart are in [tmux.md](tmux.md).
 ## Lanes
 
 A lane is one piece of work you could review and merge on its own: one agent, one checkout, one tmux window in
-the project's session. Ask Claude to "split this into lanes" and the `lanes` skill makes that session the
+the `<repo> lanes` session, so the sidebar lists lanes apart from the sessions you start yourself. Ask Claude to "split this into lanes" and the `lanes` skill makes that session the
 orchestrator: it proposes the split, waits for your go, briefs each lane and checks the diffs.
 
 To keep a project moving, ask for a "meta thread": it works through batches of `Todo.md` tasks you approve, two lanes at a
 time, and keeps each one on the Agent Board (`prefix B`), where you see what needs you. Each morning it also looks for new failures and issues, and
 starts on the bugs without asking. Nothing merges until you answer "accept T3"; "redo T3: why" sends it back.
-A project can have two meta threads, each with its own area. Their windows are `meta-<area>`, and their lanes start with the area too.
+The meta thread's window moves in with its lanes, and Claude lanes it starts are called `meta: <lane>`. A project can have two, each with its own area.
 
 Or run lanes by hand:
 
@@ -24,12 +24,13 @@ Or run lanes by hand:
 | `agent-lane show <lane>` | The lane's state and screen right now |
 | `agent-lane wait <lane>...` | Returns when one of them stops working, with its state and screen |
 | `agent-lane done <lane>` | After the merge: removes the checkout and its git branch, and closes the lane's agents |
+| `agent-lane meta [area]` | Run by an orchestrator: marks it as one, for the whole repo or an area, and moves its window in with the lanes |
 | `agent-lane list` | Every lane started from this machine and not done, on any machine, with its state. Works from any folder |
 
 Run these inside tmux, from the repo or any of its lanes.
 
 **On another machine:** put `--on <ssh host>:<repo>` first, for example `agent-lane --on seanleishman@pop-os:Projects/Rugby new ruck-fix claude`.
-The repo path is relative to the home folder there. The lane opens in that machine's `lanes` tmux session (`tmux attach -t lanes`)
+The repo path is relative to the home folder there. The lane opens in a `<repo> lanes` tmux session there (`tmux attach -t '<repo> lanes'`)
 and keeps running if the connection drops. The machine needs tmux, a signed-in agent, and agenmux built in `~/.tmux/plugins/agenmux`.
 `agent-lane` itself is sent each time.
 `prefix e` lists the agents there too, including ones started by hand, and opens the one you pick over ssh. Leave it with `Ctrl-a Ctrl-a d`.
