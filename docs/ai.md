@@ -10,8 +10,9 @@ the project's session. Ask Claude to "split this into lanes" and the `lanes` ski
 orchestrator: it proposes the split, waits for your go, briefs each lane and checks the diffs.
 
 To keep a project moving, ask for a "meta thread": it works through batches of `Todo.md` tasks you approve, two lanes at a
-time, and lists what needs you in the project's `inbox.md`. Each morning it also looks for new failures and issues, and
+time, and keeps each one on the Agent Board (`prefix B`), where you see what needs you. Each morning it also looks for new failures and issues, and
 starts on the bugs without asking. Nothing merges until you answer "accept T3"; "redo T3: why" sends it back.
+A project can have two meta threads, each with its own area. Their windows are `meta-<area>`, and their lanes start with the area too.
 
 Or run lanes by hand:
 
