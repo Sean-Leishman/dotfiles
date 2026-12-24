@@ -1,4 +1,4 @@
-# Starts tmux at boot, where .tmux.conf restores the last layout and its agents. Turned on per machine:
+# Starts tmux at boot, where restore.conf restores the last layout and its agents. Turned on per machine:
 #   ./install.sh --only tmux-boot
 # It needs a login at boot: automatic login, or `loginctl enable-linger`.
 [Unit]

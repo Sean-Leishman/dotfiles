@@ -3,6 +3,19 @@
 The config is `tmux/.tmux.conf`, and the prefix is `Ctrl-a`. Plugins are installed by TPM into `~/.tmux/plugins`:
 `prefix I` installs, `prefix U` updates.
 
+## Parts
+
+[The installer](install.md#choosing-what-to-install) can leave out all but the first:
+
+| Part | Adds | File |
+|---|---|---|
+| `tmux` | Keys, theme, project picker | `tmux/.tmux.conf` |
+| `tmux-agents` | Sidebar, agent count in the status bar, `prefix a`, `e`, `R` and `B` | `tmux-agents/.config/tmux/agents.conf` |
+| `tmux-restore` | Saving and restoring the layout, `prefix C-s` and `C-r` | `tmux-restore/.config/tmux/restore.conf` |
+| `tmux-boot` | Starting tmux at boot; off unless named | `systemd/tmux.service` |
+
+To remove one later, run `stow -t ~ -D tmux-agents` in this repo, then restart tmux.
+
 ## Keys
 
 | Key | Does |
@@ -29,7 +42,7 @@ Click a pane to jump to it, or a header to fold it. `Enter` jumps, `/` searches,
 
 ## After a restart
 
-tmux-continuum saves the layout every 15 minutes while someone is attached, and `.tmux.conf` restores it when tmux starts.
+tmux-continuum saves the layout every 15 minutes while someone is attached, and `restore.conf` restores it when tmux starts.
 Nothing comes back until you start tmux, unless the machine starts it at boot:
 
 `./install.sh --only tmux-boot`

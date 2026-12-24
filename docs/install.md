@@ -10,14 +10,14 @@
 
 ## Choosing what to install
 
-Everything belongs to a part: `packages`, `fonts`, `shell`, `nvim`, `tmux`, `agents`, `desktop`, `rust`, `tailscale`, and `tmux-boot`,
-which is off unless you name it. `./install.sh --help` says what each one covers.
+Everything belongs to a part: `packages`, `fonts`, `shell`, `nvim`, `tmux`, `tmux-agents`, `tmux-restore`, `agents`, `desktop`, `rust`,
+`tailscale`, and `tmux-boot`, which is off unless you name it. `./install.sh --help` says what each one covers.
 
 | Use | Effect |
 |---|---|
 | `./install.sh --server` | No desktop, fonts, Flatpaks, Rust tools or wallpapers |
 | `./install.sh --only tmux,nvim` | Just these parts. Without `packages` or `tailscale` it never asks for sudo |
-| `./install.sh --skip rust,desktop` | Everything but these |
+| `./install.sh --skip rust,desktop` | Everything but these. It doesn't remove what an earlier run installed |
 | `./install.sh --server --with tmux-boot` | Adds a part to the usual set |
 | `STOW_FOLDERS=bash,nvim ./install.sh` | Links only these folders. Packages and tools are still installed |
 | `NERD_FONTS=Iosevka` / `SKIP_NERD_FONTS=1` | Choose the fonts / skip them |

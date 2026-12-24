@@ -73,7 +73,10 @@ expect() {
   local got; got="$(steps "$@")"
   [ "$got" = "$want " ] || { echo "FAIL: install.sh $*"; echo "  want: $want"; echo "  got:  $got"; exit 1; }
 }
-expect "enable_tmux_boot install_tmux_plugins link:bin link:tmux" --only tmux,tmux-boot
+expect "install_tmux_plugins link:bin link:tmux" --only tmux
+expect "enable_tmux_boot install_tmux_plugins link:bin link:tmux link:tmux-restore" --only tmux-boot
+[[ "$(steps --skip tmux)" != *link:tmux* && "$(steps)" == *"link:tmux-agents link:tmux-restore"* ]] \
+  || { echo "FAIL: --skip tmux"; exit 1; }
 expect "init_submodules install_cargo_crates link:nvim" --server --only nvim --with rust
 [[ "$(steps --skip packages,agents)" != *install_packages* && "$(steps)" == *install_packages* ]] \
   || { echo "FAIL: --skip packages"; exit 1; }

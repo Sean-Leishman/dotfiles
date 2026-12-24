@@ -29,8 +29,10 @@ Parts:
   fonts         Nerd Fonts
   shell         zsh, bash, git, jj and prompt config; Oh My Zsh, oh-my-posh, uv
   nvim          Neovim config
-  tmux          tmux config, its plugins and the scripts in bin/
-  tmux-boot     start tmux at boot and restore its windows and agents
+  tmux          tmux keys, look and project picker; scripts in bin/
+  tmux-agents   agent sidebar, picker, board and review keys; adds tmux
+  tmux-restore  save windows and agents, and bring them back when tmux starts; adds tmux
+  tmux-boot     start tmux at boot; adds tmux-restore
   agents        Claude, Codex, OpenCode and tuicr config, Claude plugins, scripts in bin/
   desktop       Hyprland and its apps' config, Flatpak apps, wallpapers
   rust          Rust tools from packages/cargo.txt
@@ -41,7 +43,7 @@ EOF
 }
 
 SERVER=0
-PARTS=(packages fonts shell nvim tmux agents desktop rust tailscale)
+PARTS=(packages fonts shell nvim tmux tmux-agents tmux-restore agents desktop rust tailscale)
 SKIP=() WITH=()
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -54,7 +56,8 @@ while [ $# -gt 0 ]; do
       done
       case "$1" in
         --only) PARTS=("${names[@]}") ;;
-        --skip) SKIP+=("${names[@]}") ;;
+        --skip) SKIP+=("${names[@]}")
+          if [[ " ${names[*]} " == *" tmux "* ]]; then SKIP+=(tmux-agents tmux-restore); fi ;;
         --with) WITH+=("${names[@]}") ;;
       esac
       shift ;;
@@ -65,6 +68,8 @@ while [ $# -gt 0 ]; do
 done
 
 want() { [[ " ${WITH[*]} " == *" $1 "* || " ${PARTS[*]} " == *" $1 "* && " ${SKIP[*]} " != *" $1 "* ]]; }
+if want tmux-boot; then WITH+=(tmux-restore); fi
+if want tmux-agents || want tmux-restore; then WITH+=(tmux); fi
 
 # Stow packages (each dir mirrors $HOME) that the chosen parts need. Order doesn't matter.
 if [ -n "${STOW_FOLDERS:-}" ]; then
@@ -73,7 +78,9 @@ else
   STOWED_FOLDERS=()
   if want shell; then STOWED_FOLDERS+=(bash profile zsh git jj oh-my-posh gdb); fi
   if want nvim; then STOWED_FOLDERS+=(nvim); fi
-  if want tmux; then STOWED_FOLDERS+=(tmux); fi
+  for part in tmux tmux-agents tmux-restore; do
+    if want "$part"; then STOWED_FOLDERS+=("$part"); fi
+  done
   if want agents; then STOWED_FOLDERS+=(opencode tuicr claude agents codex); fi
   if want desktop; then STOWED_FOLDERS+=(hypr waybar alacritty rofi walker waypaper kanata); fi
   if want tmux || want agents || want desktop; then STOWED_FOLDERS+=(bin); fi
