@@ -21,6 +21,7 @@ To remove one later, run `stow -t ~ -D tmux-agents` in this repo, then restart t
 | Key | Does |
 |---|---|
 | `prefix s` | Pick a project: one session per `~/Projects` folder, most recent first (`tmux-sessionizer`) |
+| `prefix w` | Switch to a window in any session, the last one first and the rest by how often and how recently you used them ([tmux-windows](https://github.com/Sean-Leishman/tmux-windows)) |
 | `prefix e` | Pick a running agent, those waiting on you first, then the ones on [other machines](ai.md#lanes). `free+bg`: you can talk to it, but its subagents or background commands are still running (`tmux-agents`) |
 | `prefix a` | Open the agent sidebar or go to it; from inside it, go back to your pane. `q` in the sidebar closes it everywhere |
 | `prefix R` | Review this pane's diff in tuicr; your comments are pasted back into the pane |
