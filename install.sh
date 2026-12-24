@@ -431,8 +431,7 @@ main() {
     bin/.local/scripts/fetch-wallpapers || warn "wallpaper fetch failed (non-fatal)"
   fi
   log "Done."
-  echo
-  echo "Next steps:"
+  if want shell || want tailscale || want desktop; then printf '\nNext steps:\n'; fi
   if want shell; then echo "  - Set zsh as your login shell:   chsh -s \"\$(command -v zsh)\""; fi
   if want tailscale; then echo "  - Connect Tailscale (one-time):   sudo tailscale up"; fi
   if want desktop; then
