@@ -58,4 +58,24 @@ run_stow
 grep -qx mine "$HOME"/.dotfiles-backup-*/.config/nvim/init.lua \
   || { echo "FAIL: a genuine pre-existing file was NOT backed up"; exit 1; }
 
-echo "PASS: re-running install.sh no longer eats the repo, and still backs up real files"
+# 5. The options choose the steps. Every step only prints its name here.
+steps() (
+  cd "$repo"; unset STOW_FOLDERS
+  . "$repo/lib.sh"
+  for f in $(declare -F | awk '{print $3}' | grep -E '^(install_|enable_|configure_|init_|refresh_)'); do
+    eval "$f() { printf '%s ' $f; }"
+  done
+  backup_and_stow() { printf 'link:%s ' "${STOWED_FOLDERS[@]}"; }
+  main | grep -oE '(install|enable|configure|init|refresh)_[a-z_]+|link:[a-z-]+' | sort | tr '\n' ' '
+)
+expect() {
+  local want="$1"; shift
+  local got; got="$(steps "$@")"
+  [ "$got" = "$want " ] || { echo "FAIL: install.sh $*"; echo "  want: $want"; echo "  got:  $got"; exit 1; }
+}
+expect "enable_tmux_boot install_tmux_plugins link:bin link:tmux" --only tmux,tmux-boot
+expect "init_submodules install_cargo_crates link:nvim" --server --only nvim --with rust
+[[ "$(steps --skip packages,agents)" != *install_packages* && "$(steps)" == *install_packages* ]] \
+  || { echo "FAIL: --skip packages"; exit 1; }
+
+echo "PASS: re-running install.sh no longer eats the repo, and still backs up real files; options choose the parts"

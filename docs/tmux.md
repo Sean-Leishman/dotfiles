@@ -32,7 +32,7 @@ Click a pane to jump to it, or a header to fold it. `Enter` jumps, `/` searches,
 tmux-continuum saves the layout every 15 minutes while someone is attached, and `.tmux.conf` restores it when tmux starts.
 Nothing comes back until you start tmux, unless the machine starts it at boot:
 
-`systemctl --user enable --now <this repo>/systemd/tmux.service`
+`./install.sh --only tmux-boot`
 
 That also saves every 5 minutes with nobody attached, which a machine that runs [lanes](ai.md#lanes) for another one needs.
 

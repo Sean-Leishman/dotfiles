@@ -1,5 +1,5 @@
-# Starts tmux at boot, where .tmux.conf restores the last layout and its agents. Per machine:
-#   systemctl --user enable --now ~/<this repo>/systemd/tmux.service
+# Starts tmux at boot, where .tmux.conf restores the last layout and its agents. Turned on per machine:
+#   ./install.sh --only tmux-boot
 # It needs a login at boot: automatic login, or `loginctl enable-linger`.
 [Unit]
 Description=tmux at boot, with its layout saved every 5 minutes

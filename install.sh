@@ -7,42 +7,80 @@
 #   - symlinks every package into $HOME with GNU Stow, backing up any
 #     pre-existing real files first (so it never hard-fails on a fresh box)
 #
-# Safe to re-run. Usage:  ./install.sh
+# Safe to re-run. Usage:  ./install.sh, or ./install.sh --help to choose parts
 set -euo pipefail
 
 DOTFILES_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$DOTFILES_DIR"
 
-# --server: headless box. Skips the whole GUI stack -- no Hyprland/waybar/rofi
-# packages, no Nerd Fonts (glyphs are rendered by your LOCAL terminal over SSH,
-# never by the server), no flatpaks, no wallpapers, no cargo crates. Stows only
-# the packages that mean anything without a display.
+# Everything below belongs to a part, and each part can be chosen or left out.
+usage() {
+  cat <<'EOF'
+Usage: ./install.sh [--server] [--only a,b] [--skip a,b] [--with a,b]
+
+  (no option)   every part except tmux-boot
+  --server      headless: leaves out fonts, desktop and rust, and installs a short package list
+  --only a,b    just these parts
+  --skip a,b    leave these out
+  --with a,b    add these
+
+Parts:
+  packages      system packages from packages/<distro>.txt (sudo)
+  fonts         Nerd Fonts
+  shell         zsh, bash, git, jj and prompt config; Oh My Zsh, oh-my-posh, uv
+  nvim          Neovim config
+  tmux          tmux config, its plugins and the scripts in bin/
+  tmux-boot     start tmux at boot and restore its windows and agents
+  agents        Claude, Codex, OpenCode and tuicr config, Claude plugins, scripts in bin/
+  desktop       Hyprland and its apps' config, Flatpak apps, wallpapers
+  rust          Rust tools from packages/cargo.txt
+  tailscale     Tailscale (sudo)
+
+Env: STOW_FOLDERS=a,b,c   link exactly these folders, whatever the parts
+EOF
+}
+
 SERVER=0
-for arg in "$@"; do
-  case "$arg" in
-    --server) SERVER=1 ;;
-    -h|--help)
-      echo "Usage: ./install.sh [--server]"
-      echo "  --server   headless: shell/editor config only, no GUI packages or fonts"
-      echo "Env: STOW_FOLDERS=a,b,c   override which packages get stowed"
-      exit 0 ;;
-    *) echo "unknown option: $arg (try --help)" >&2; exit 2 ;;
+PARTS=(packages fonts shell nvim tmux agents desktop rust tailscale)
+SKIP=() WITH=()
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --server) SERVER=1; SKIP+=(fonts desktop rust) ;;
+    --only|--skip|--with)
+      [ -n "${2:-}" ] || { echo "$1 needs a list of parts (try --help)" >&2; exit 2; }
+      IFS=',' read -r -a names <<< "$2"
+      for name in "${names[@]}"; do
+        grep -q "^  $name  " <<< "$(usage)" || { echo "unknown part: $name (try --help)" >&2; exit 2; }
+      done
+      case "$1" in
+        --only) PARTS=("${names[@]}") ;;
+        --skip) SKIP+=("${names[@]}") ;;
+        --with) WITH+=("${names[@]}") ;;
+      esac
+      shift ;;
+    -h|--help) usage; exit 0 ;;
+    *) echo "unknown option: $1 (try --help)" >&2; exit 2 ;;
   esac
+  shift
 done
 
-# Stow packages (each dir mirrors $HOME). Order doesn't matter.
-# Override by exporting STOW_FOLDERS as a comma-separated list, e.g.
-#   STOW_FOLDERS=bash,hypr,waybar ./install.sh
+want() { [[ " ${WITH[*]} " == *" $1 "* || " ${PARTS[*]} " == *" $1 "* && " ${SKIP[*]} " != *" $1 "* ]]; }
+
+# Stow packages (each dir mirrors $HOME) that the chosen parts need. Order doesn't matter.
 if [ -n "${STOW_FOLDERS:-}" ]; then
   IFS=',' read -r -a STOWED_FOLDERS <<< "$STOW_FOLDERS"
-elif [ "$SERVER" -eq 1 ]; then
-  STOWED_FOLDERS=(bash profile zsh git jj nvim tmux oh-my-posh gdb bin opencode tuicr claude agents codex)
 else
-  STOWED_FOLDERS=(bash profile zsh git jj nvim tmux oh-my-posh gdb hypr waybar alacritty rofi walker waypaper kanata bin opencode tuicr claude agents codex)
+  STOWED_FOLDERS=()
+  if want shell; then STOWED_FOLDERS+=(bash profile zsh git jj oh-my-posh gdb); fi
+  if want nvim; then STOWED_FOLDERS+=(nvim); fi
+  if want tmux; then STOWED_FOLDERS+=(tmux); fi
+  if want agents; then STOWED_FOLDERS+=(opencode tuicr claude agents codex); fi
+  if want desktop; then STOWED_FOLDERS+=(hypr waybar alacritty rofi walker waypaper kanata); fi
+  if want tmux || want agents || want desktop; then STOWED_FOLDERS+=(bin); fi
 fi
 
 # The subset of packages/<distro>.txt worth having with no display attached.
-SERVER_PKGS=(stow git curl zsh tmux neovim zoxide fzf)
+SERVER_PKGS=(stow git curl zsh tmux neovim tree-sitter-cli zoxide fzf ripgrep fd-find btop)
 
 log()  { printf '\033[1;34m::\033[0m %s\n' "$*"; }
 warn() { printf '\033[1;33m!!\033[0m %s\n' "$*" >&2; }
@@ -223,6 +261,10 @@ install_cargo_crates() {
   fi
   command -v cargo >/dev/null || { warn "cargo unavailable; skipping cargo crates (install 'rustup' + run rustup-init)"; return 0; }
   while IFS= read -r crate; do
+    # Already installed from the distro (Fedora packages most of these under the crate's name).
+    if command -v rpm >/dev/null && rpm -q "$crate" >/dev/null 2>&1; then
+      log "$crate already installed by dnf; skipping cargo build"; continue
+    fi
     log "cargo install $crate"
     # yazi-build only installs with --force (it ships `yazi`/`ya`, not a `yazi-build` binary)
     if [ "$crate" = yazi-build ]; then
@@ -271,6 +313,15 @@ install_tmux_plugins() {
     log "Installing tmux plugins via TPM"
     "$tpm/bin/install_plugins" || warn "TPM install_plugins failed; open tmux and press <prefix> + I"
   fi
+}
+
+enable_tmux_boot() {
+  command -v systemctl >/dev/null || { warn "no systemd; tmux won't start at boot"; return 0; }
+  log "Starting tmux at boot"
+  systemctl --user enable --now "$DOTFILES_DIR/systemd/tmux.service" \
+    || { warn "could not enable systemd/tmux.service"; return 0; }
+  [ "$(loginctl show-user "$USER" -p Linger --value 2>/dev/null)" = yes ] \
+    || warn "tmux will start when you log in. Unless this machine logs in by itself, run: loginctl enable-linger"
 }
 
 # Claude Code mods kept in this repo (claude-plugins/, listed in .claude-plugin/marketplace.json at
@@ -364,35 +415,27 @@ backup_and_stow() {
 # ---------------------------------------------------------------------------
 main() {
   log "Dotfiles bootstrap starting (distro: $(distro_id)$([ "$SERVER" -eq 1 ] && echo ", server mode"))"
-  install_packages
-  # Fonts are rendered by the CLIENT terminal over SSH, never by the server.
-  if [ "$SERVER" -eq 0 ]; then
-    install_nerd_fonts
-    refresh_fonts
-  fi
-  init_submodules
-  install_oh_my_zsh
-  install_oh_my_posh
-  install_uv
+  if want packages; then install_packages; fi
+  if want fonts; then install_nerd_fonts; refresh_fonts; fi
+  if want nvim; then init_submodules; fi
+  if want shell; then install_oh_my_zsh; install_oh_my_posh; install_uv; fi
   backup_and_stow
-  install_tmux_plugins
-  install_claude_plugins
-  configure_claude_settings
-  if [ "$SERVER" -eq 0 ]; then
-    install_flatpaks
-    install_cargo_crates
-  fi
-  install_tailscale
-  if [ "$SERVER" -eq 0 ] && [ -x bin/.local/scripts/fetch-wallpapers ]; then
+  if want tmux; then install_tmux_plugins; fi
+  if want tmux-boot; then enable_tmux_boot; fi
+  if want agents; then install_claude_plugins; configure_claude_settings; fi
+  if want desktop; then install_flatpaks; fi
+  if want rust; then install_cargo_crates; fi
+  if want tailscale; then install_tailscale; fi
+  if want desktop && [ -x bin/.local/scripts/fetch-wallpapers ]; then
     log "Fetching wallpapers -> ~/Pictures/wallpapers"
     bin/.local/scripts/fetch-wallpapers || warn "wallpaper fetch failed (non-fatal)"
   fi
   log "Done."
   echo
   echo "Next steps:"
-  echo "  - Set zsh as your login shell:   chsh -s \"\$(command -v zsh)\""
-  echo "  - Connect Tailscale (one-time):   sudo tailscale up"
-  if [ "$SERVER" -eq 0 ]; then
+  if want shell; then echo "  - Set zsh as your login shell:   chsh -s \"\$(command -v zsh)\""; fi
+  if want tailscale; then echo "  - Connect Tailscale (one-time):   sudo tailscale up"; fi
+  if want desktop; then
     echo "  - Log out, then pick the 'Hyprland' session at your display manager"
     echo "    (or from a TTY run:  Hyprland  — uses the no-nest wrapper in ~/.bash_profile)."
   fi
