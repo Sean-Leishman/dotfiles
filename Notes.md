@@ -2,6 +2,27 @@
 
 Running log of decisions made in this repo. Newest first.
 
+### 2026-12-24 — meta thread
+
+- A mode of the `lanes` skill, not a new tool: `night-shift` already ran tasks well, but stopped when nobody filled its queue. The meta thread proposes the batches; you still approve each one.
+- The morning check is Dara's loop from Matt Feroz's "We Maintain T3 Code" video, minus its automatic merge.
+- Two lanes by default, because the homelab box has 15 GB of memory and little of it free.
+
+### 2026-12-24 — lanes on other machines
+
+- `agent-lane --on <ssh host>:<repo>` sends the script over ssh instead of installing it, so there is one copy. Chosen over Herdr, which would replace the sidebar and doesn't do jj lanes.
+- The record of lanes stays on the machine that started them. The picker (`prefix e`) asks each machine in that record what is running, so agents started by hand there show up without anything linking back.
+- `systemd/tmux.service` starts tmux at boot on machines that enable it. Continuum's own restore and boot unit aren't used: its restore did nothing in 6 of 15 simulated restarts on pop-os; calling resurrect directly worked in 15 of 15.
+- pop-os has tmux 3.2a: it calls Codex "node", and without a UTF-8 locale (ssh commands have none) it prints tabs as "_".
+
+### 2026-12-23 — agent lanes
+
+- `agent-lane` plus the `lanes` skill: one checkout and tmux window per agent, with a Claude session as orchestrator. Setup and use: `docs/ai.md`.
+- Built on tmux rather than moving to T3 Code or Herdr: the sidebar, pickers, review and restore were already here. T3 Code would add a phone app and PR review; Herdr, several machines in one list.
+- Lanes are found by folder, not a tmux pane option: options are lost when resurrect rebuilds the panes.
+- jj 0.48 can start a new workspace from the empty root commit, so `agent-lane` passes `-r @-`.
+- agenmux reports an agent as idle while it shows some menus (folder trust, Codex's model switch). `agent-lane send` once accepted a model switch that way, so it also reads the screen for a menu first.
+
 ### 2026-11-28 — tuicr: agent replies, correct session for clearing
 
 - Agents reply inside tuicr: the delivered prompt gives a `tuicr review add ... --username "agent: <model>"` command per comment. The launcher now builds the prompt from the saved session (not the export) and skips `agent:` authors, so replies are never sent back.

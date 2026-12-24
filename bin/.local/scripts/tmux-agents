@@ -1,23 +1,48 @@
 #!/usr/bin/env bash
 # Pick a running agent from any tmux session and jump to its pane. Agents waiting on you come first,
 # so Enter straight away goes to the one that needs you; the preview is the agent's live screen.
+# Agents on machines where agent-lane has started a lane come after the ones here, however they were started;
+# picking one opens it in a new window over ssh.
 # States come from the agenmux tmux plugin.
 
-pane=$(
-    ~/.tmux/plugins/agenmux/target/release/agenmux list |
-    # In: pane id, session:window.pane, agent, state, folder, subject. Out: sort key, pane id, label.
-    awk -F'\t' -v OFS='\t' -v current="$(tmux display-message -p '#{pane_id}')" '
+agenmux='~/.tmux/plugins/agenmux/target/release/agenmux list'
+ssh='ssh -o BatchMode=yes -o ConnectTimeout=3'
+
+rows() {
+    # In: pane id, session:window.pane, agent, state, folder, subject. Out: sort key, pane id, label, window, name, machine.
+    awk -F'\t' -v OFS='\t' -v current="$2" -v host="$1" '
         BEGIN { rank["blocked"] = 1; rank["working"] = 2; rank["idle"] = 3
                 color[1] = 31; color[2] = 33; color[3] = 32 }
-        $1 != current {
-            r = rank[$4]; sub(/\.[0-9]+$/, "", $2)
-            print r, $1, sprintf("\033[%dm%-8s\033[0m %-20s %s", color[r], $4, $2, $6)
+        # A pane is listed once per session its window is open in.
+        $1 != current && !seen[$1]++ {
+            r = rank[$4]; sub(/\.[0-9]+$/, "", $2); name = $2
+            # Elsewhere the folder says more than the window: for a lane it is the lane.
+            if (host) { name = host " " $5; sub(/^[^ ]*@/, "", name) }
+            print r, $1, sprintf("\033[%dm%-8s\033[0m %-20s %s", color[r], $4, name, $6), $2, name, host
         }' |
-    sort -s -t$'\t' -k1,1 |
+    sort -s -t$'\t' -k1,1
+}
+
+pick=$(
+    {
+        eval "$agenmux" | rows '' "$(tmux display-message -p '#{pane_id}')"
+        cut -f2 ~/.local/state/agent-lanes.tsv 2>/dev/null | sed -n 's/^\([^/:]*\):.*/\1/p' | sort -u |
+            while read -r host; do $ssh "$host" "$agenmux" < /dev/null 2>/dev/null | rows "$host"; done
+    } |
     # The preview's $(...) drops the blank lines below the agent's output, which would fill the window.
     fzf --ansi --prompt='agent> ' --delimiter='\t' --with-nth=3 \
-        --preview 'printf "%s\n" "$(tmux capture-pane -ep -t {2})"' --preview-window=down,60%,follow |
-    cut -f2
+        --preview 'see="tmux capture-pane -ep -t {2}"
+            printf "%s\n" "$(if [ -n {6} ]; then '"$ssh"' {6} "$see"; else eval "$see"; fi)"' \
+        --preview-window=down,60%,follow
 )
+[[ -n $pick ]] || exit
+IFS=$'\t' read -r _ pane _ window name host <<< "$pick"
 
-[[ -n $pane ]] && tmux switch-client -t "$pane"
+if [[ -z $host ]]; then
+    tmux switch-client -t "$pane"
+else
+    # A session of its own, so that it doesn't move or get moved by anyone else looking at that machine.
+    session=${window%:*}
+    tmux new-window -n "$name" ssh -t "$host" \
+        "tmux new-session -t ${session@Q} \\; set destroy-unattached on \\; select-window -t :${window##*:} \\; select-pane -t '$pane'"
+fi

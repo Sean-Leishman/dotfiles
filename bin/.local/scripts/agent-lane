@@ -1,0 +1,207 @@
+#!/usr/bin/env bash
+# Agent lanes: every agent gets its own checkout and its own tmux window, so one orchestrator can run many.
+# A checkout is a jj workspace in jj repos, else a git worktree, in ~/Projects/.worktrees/<repo>/<lane>.
+# Usage: agent-lane                                      ask for a lane and an agent, then go to it
+#        agent-lane new <lane> <claude|codex> [prompt]   on an existing lane, the new agent takes it over
+#        agent-lane send <lane> <message>
+#        agent-lane show <lane>                          its state and screen now
+#        agent-lane wait <lane>...                       until one stops working; prints its state and screen
+#        agent-lane done <lane>                          once merged: remove the checkout and close its agents
+#        agent-lane --on <ssh host>:<repo> <any of the above but the first>
+#                                                        on another machine; <repo> is relative to the home folder there
+#        agent-lane list                                 lanes started from this machine and not done, wherever they run
+# Setup and workflow: docs/ai.md in the dotfiles repo.
+
+AGENMUX=~/.tmux/plugins/agenmux/target/release/agenmux
+
+die() { echo "agent-lane: $*" >&2; exit 1; }
+
+# One line per lane started or done: time, repo or <ssh host>:<repo>, lane, agent or "done", prompt.
+log=${AGENT_LANE_LOG:-$HOME/.local/state/agent-lanes.tsv}
+record() {
+    mkdir -p "${log%/*}"
+    printf '%s\t%s\t%s\t%s\t%s\n' "$(date '+%F %H:%M')" "$1" "$2" "$3" "${4//[$'\t\n']/ }" >> "$log"
+}
+
+if [[ $1 == --on ]]; then
+    [[ $2 == ?*:?* && $# -ge 4 ]] || die "usage: agent-lane --on <ssh host>:<repo> <new|send|show|wait|done> <lane>..."
+    on=$2 host=${2%%:*} repo=${2#*:}
+    shift 2
+    # Sends this script, so there's no copy there to keep up to date. The login shell gives it the PATH the user has,
+    # and -i because zsh reads .zshrc only then.
+    printf -v there '%q ' bash -c "$(<"$0")" agent-lane "$@"
+    # The record belongs on the machine that started the lane, so none is kept there.
+    printf -v there '%q ' "cd ${repo@Q} && AGENT_LANE_LOG=/dev/null exec $there"
+    ssh -o ConnectTimeout=10 -o ServerAliveInterval=15 "$host" "exec \$SHELL -lic $there" || exit
+    case $1 in
+        new) record "$on" "$2" "$3" "$4" ;;
+        done) record "$on" "$2" done ;;
+    esac
+    exit
+elif [[ $1 == list ]]; then
+    [[ -f $log ]] || exit 0
+    self=$(realpath "$0")
+    awk -F'\t' '{ last[$2 FS $3] = $0 } END { for (i in last) { split(last[i], f); if (f[4] != "done") print last[i] } }' "$log" | {
+        while IFS=$'\t' read -r started where lane agent prompt; do
+            {
+                if [[ $where == /* ]]; then
+                    state=$(cd "$where" && "$self" show "$lane")
+                else
+                    state=$("$self" --on "$where" show "$lane")
+                fi < /dev/null 2> /dev/null
+                state=${state%%$'\n'*} state=${state#"$lane: "}
+                printf '%s  %-11s  %s  %s  %s  %.60s\n' "$started" "${state:-unreachable}" "$where" "$lane" "$agent" "$prompt"
+            } &
+        done
+        wait
+    } | sort
+    exit
+fi
+
+# The main checkout, also when called from inside a lane.
+if repo=$(jj workspace root --name default 2>/dev/null); then
+    vcs=jj
+elif repo=$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null); then
+    vcs=git repo=${repo%/.git}
+else
+    die "not in a git or jj repo"
+fi
+lanes=~/Projects/.worktrees/${repo##*/}
+
+check_name() { [[ $1 =~ ^[A-Za-z0-9_-]+$ ]] || die "lane names use letters, digits, - and _"; }
+
+# Panes with an agent in the lane, oldest first. Found by folder, since that survives a tmux restore.
+# tmux lists a pane once per session its window is open in, hence -u.
+# agenmux says which panes have an agent, because older tmux versions call Codex "node".
+agents_in() {
+    # No tabs in the format: over ssh there's no locale, and tmux prints them as "_".
+    awk -v dir="$lanes/$1/" '
+        FILENAME == ARGV[1] { if ($3 ~ /^(claude|codex)$/) agent[$1]; next }
+        $1 in agent && index($0, " " dir) { print $1 }
+    ' <("$AGENMUX" list | tr ' \t' '_ ') <(tmux list-panes -a -F '#{pane_id} #{pane_current_path}/') | sort -uV
+}
+# After a takeover the newest pane is the lane's agent.
+pane_of() { agents_in "$1" | tail -1; }
+state_of() {
+    # agenmux calls an agent idle in some menus, such as "trust this folder?" and Codex's model switch.
+    if tmux capture-pane -pt "$1" | grep -qiE 'enter (to )?(confirm|continue|select|submit)|^ *[›❯] [0-9]+\. '; then
+        echo blocked
+    else
+        "$AGENMUX" list | awk -F'\t' -v pane="$1" '$1 == pane { print $4 }'
+    fi
+}
+
+show() {
+    local lane=$1 pane=$2 state=$3
+    echo "$lane: ${state:-not running}"
+    tmux capture-pane -pt "$pane" | grep -v '^\s*$' | tail -40
+}
+
+new() {
+    local lane=$1 agent=$2 prompt=$3 dir=$lanes/$1
+    check_name "$lane"
+    if [[ ! -d $dir ]]; then
+        mkdir -p "$lanes"
+        if [[ $vcs == jj ]]; then
+            # Without -r, jj may start the workspace from the empty root commit.
+            jj -R "$repo" workspace add -r @- --name "$lane" "$dir" >&2 || die "no workspace made"
+        else
+            git -C "$repo" worktree add -b "$lane" "$dir" >&2 || die "no worktree made"
+        fi
+    fi
+    case $agent in
+        claude) set -- claude --name "$lane" ;;
+        codex) set -- codex -C "$dir" ;;
+        *) die "unknown agent: $agent" ;;
+    esac
+    local where
+    if [[ $TMUX_PANE ]]; then
+        where=(new-window -t "$(tmux display -pt "$TMUX_PANE" '#{session_id}'):")
+    elif tmux has-session -t =lanes 2>/dev/null; then
+        where=(new-window -t =lanes:)
+    else
+        where=(new-session -s lanes -x 200 -y 50)
+    fi
+    tmux "${where[@]}" -dP -F "#{pane_id} $dir" -n "$lane" -c "$dir" "$@" ${prompt:+"$prompt"} ||
+        die "no tmux window made"
+    record "$repo" "$lane" "$agent" "$prompt"
+}
+
+case $1 in
+    '')
+        read -rp 'lane: ' lane && [[ -n $lane ]] || exit 0
+        agent=$(printf '%s\n' claude codex | fzf --prompt='agent> ') || exit 0
+        made=$(new "$lane" "$agent") || { read -rsn1 -p 'press a key'; exit 1; }
+        tmux switch-client -t "${made%% *}"
+        ;;
+    new)
+        [[ $# -ge 3 ]] || die "usage: agent-lane new <lane> <claude|codex> [prompt]"
+        new "$2" "$3" "$4"
+        ;;
+    send)
+        [[ $# -eq 3 ]] || die "usage: agent-lane send <lane> <message>"
+        pane=$(pane_of "$2")
+        [[ -n $pane ]] || die "no agent in lane $2"
+        # Enter would accept whatever the question has selected.
+        [[ $(state_of "$pane") == blocked ]] && die "$2 is waiting on a question; the user answers it in its window"
+        printf '%s' "$3" | tmux load-buffer -b agent-lane -
+        tmux paste-buffer -dpr -b agent-lane -t "$pane"
+        sleep 0.5
+        tmux send-keys -t "$pane" Enter
+        ;;
+    show)
+        [[ $# -eq 2 ]] || die "usage: agent-lane show <lane>"
+        pane=$(pane_of "$2")
+        [[ -n $pane ]] || { echo "$2: closed"; exit; }
+        show "$2" "$pane" "$(state_of "$pane")"
+        ;;
+    wait)
+        shift
+        [[ $# -ge 1 ]] || die "usage: agent-lane wait <lane>..."
+        declare -A quiet
+        while sleep 3; do
+            for lane; do
+                pane=$(pane_of "$lane")
+                [[ -n $pane ]] || { echo "$lane: closed"; exit; }
+                state=$(state_of "$pane")
+                case $state in
+                    working) quiet[$lane]=0; continue ;;
+                    blocked) ;;
+                    # An agent also looks idle while it starts and between steps.
+                    *) ((++quiet[$lane] < 4)) && continue ;;
+                esac
+                show "$lane" "$pane" "$state"
+                exit
+            done
+        done
+        ;;
+    done)
+        [[ $# -eq 2 ]] || die "usage: agent-lane done <lane>"
+        check_name "$2"
+        dir=$lanes/$2
+        [[ -d $dir ]] || die "no lane $2"
+        mapfile -t panes < <(agents_in "$2")
+        for pane in "${panes[@]}"; do
+            [[ $(state_of "$pane") == working ]] && die "$2 is still working"
+        done
+        if [[ $vcs == jj ]]; then
+            # Run in the lane, so that jj records its last edits first.
+            unmerged=$(cd "$dir" && jj log --no-graph -r '(::@ ~ ::default@) ~ empty()' \
+                -T 'change_id.short() ++ " " ++ description.first_line() ++ "\n"') || die "can't read the lane's changes"
+        else
+            unmerged=$(git -C "$dir" log --oneline "$(git -C "$repo" rev-parse HEAD)..HEAD") || die "can't read the lane's commits"
+        fi
+        [[ -z $unmerged ]] || die "$2 has work that isn't merged into what $repo has checked out:"$'\n'"$unmerged"
+        if [[ $vcs == jj ]]; then
+            jj -R "$repo" workspace forget "$2" && rm -rf "$dir" || die "$2 not removed"
+        else
+            # Refuses if there are uncommitted edits.
+            git -C "$repo" worktree remove "$dir" || die "$2 not removed"
+            git -C "$repo" branch -d "$2"
+        fi
+        record "$repo" "$2" done
+        echo "$2: done"
+        for pane in "${panes[@]}"; do tmux kill-pane -t "$pane"; done
+        ;;
+    *) die "unknown command: $1" ;;
+esac
