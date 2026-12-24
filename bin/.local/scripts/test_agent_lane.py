@@ -37,7 +37,7 @@ with tempfile.TemporaryDirectory() as tmp:
         done''')
     # Another machine: the home folder of this one, with no tmux pane to open windows next to.
     script(home / "bin/ssh", 'while [[ $1 == -o ]]; do shift 2; done; cd && env -u TMUX_PANE sh -c "$2"\n')
-    script(home / "bin/claude", 'printf %s "${@: -1}" > "$HOME/prompt"; cat "$HOME/screen" 2>/dev/null; exec -a claude python3 -c "import time; time.sleep(60)"\n')
+    script(home / "bin/claude", 'printf %s "${@: -1}" > "$HOME/prompt"; printf %s "$2" > "$HOME/name"; cat "$HOME/screen" 2>/dev/null; exec -a claude python3 -c "import time; time.sleep(60)"\n')
     env = {**os.environ, "HOME": tmp, "PATH": f"{home}/bin:{os.environ['PATH']}", "GIT_CONFIG_GLOBAL": "/dev/null",
            "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t", "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t",
            "JJ_CONFIG": "/dev/null", "JJ_USER": "t", "JJ_EMAIL": "t@t"}
@@ -48,6 +48,9 @@ with tempfile.TemporaryDirectory() as tmp:
 
     def tmux(*args):
         return run("tmux", "-L", f"agent-lane-test-{os.getpid()}", *args)
+
+    def in_lanes():
+        return tmux("list-windows", "-t", "=git-repo lanes", "-F", "#{window_name}").stdout.split()
 
     def windows():
         return tmux("list-windows", "-a", "-F", "#{window_name}").stdout.split()
@@ -102,7 +105,7 @@ with tempfile.TemporaryDirectory() as tmp:
         second = on_other("new", "far2", "claude", prompt)
         time.sleep(0.7)
         check(f"--on: lanes open in one session there {second.stderr if second.returncode else ''}",
-              tmux("list-windows", "-t", "=lanes", "-F", "#{window_name}").stdout.split() == ["far", "far2"])
+              in_lanes() == ["far", "far2"])
         check("--on: the prompt arrives as written", (home / "prompt").read_text() == prompt)
         (home / "Projects/.worktrees/git-repo/far/c.txt").write_text("c\n")
         check("--on: a refusal there fails here", on_other("done", "far").returncode)
@@ -124,6 +127,15 @@ with tempfile.TemporaryDirectory() as tmp:
         time.sleep(0.7)
         check("send doesn't answer an agent's question", agent_lane("send", "menu", "hi").returncode)
         check("done rejects a path as a lane name", agent_lane("done", "../jj-repo").returncode and repo.exists())
+
+        repo = home / "Projects/git-repo"
+        agent_lane("meta", "anim")
+        agent_lane("new", "anim-lineout", "claude")
+        time.sleep(0.7)
+        check(f"meta: the orchestrator joins the lanes, and those it starts say so {in_lanes()}",
+              sorted(in_lanes()) == ["anim-lineout", "far2", "meta"] and (home / "name").read_text() == "meta-anim: anim-lineout")
+        env["TMUX_PANE"] = tmux("new-window", "-dP", "-F", "#{pane_id}").stdout.strip()
+        check("meta: a second orchestrator hears of the first", agent_lane("meta", "play").stdout == "already here: meta-anim\n")
     finally:
         tmux("kill-server")
 
