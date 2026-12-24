@@ -28,7 +28,13 @@ claude --name meta --autocompact 200k "be the meta thread for this project"
 ```
 
 For one of two, add the area: `"be the meta thread for this project's animation"`. It proposes a numbered batch, and starts when you say go.
-From then on you answer it with "accept T3", "redo T3: why" or "drop T3". To stop, say "finish what's running, then stop".
+To stop, say "finish what's running, then stop". In between, you answer each task it hands you:
+
+| You say | It does |
+|---|---|
+| "accept T3" | Merges the lane into the main checkout, runs the checks there, removes the lane, ticks the task and moves the card to Done. Doesn't push |
+| "redo T3: why" | Sends your words to the same agent, which carries on in the same lane |
+| "drop T3" | Throws the lane and its card away. If there's unmerged work, it says what and asks first |
 
 ### Keeping its context small
 
