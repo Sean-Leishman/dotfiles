@@ -30,6 +30,19 @@ State the mode in your first line ("Bug fix, results mode"). The user can switch
 
 If the whole change fits in one message, show it, get a yes, and do it. No playbook.
 
+Size also decides where the work runs. Take the first row that fits:
+
+| Size | Where | Who |
+|---|---|---|
+| Quick question | This session. No card, no lane | You |
+| How or why question | This session | `how` sends a read-only subagent; `why` reads the record |
+| Change that fits in one message | This session | You |
+| One piece, reviewable on its own | A card on the Agent Board, or `agent-lane new` | One lane |
+| Several independent pieces | `plan-work`, then the `lanes` skill | An orchestrator, 2 lanes at a time |
+| Contested design | `arena` | 2–3 different models and a judge |
+
+If work outgrows its row, say so and move it down one; don't start a lane or an orchestrator without the user's go.
+
 ## 3. Pick
 
 | Situation | Playbook | Lighter alternative | Heavier alternative |
