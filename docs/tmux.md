@@ -12,7 +12,7 @@ The config is `tmux/.tmux.conf`, and the prefix is `Ctrl-a`. Plugins are install
 | `tmux` | Keys, theme, project picker | `tmux/.tmux.conf` |
 | `tmux-agents` | Sidebar, agent count in the status bar, `prefix a`, `e`, `R` and `B` | `tmux-agents/.config/tmux/agents.conf` |
 | `tmux-restore` | Saving and restoring the layout, `prefix C-s` and `C-r` | `tmux-restore/.config/tmux/restore.conf` |
-| `tmux-boot` | Starting tmux at boot; off unless named | `systemd/tmux.service` |
+| `tmux-boot` | Starting tmux at boot; off unless named | `systemd/tmux-boot.service` |
 
 To remove one later, run `stow -t ~ -D tmux-agents` in this repo, then restart tmux.
 

@@ -325,8 +325,8 @@ install_tmux_plugins() {
 enable_tmux_boot() {
   command -v systemctl >/dev/null || { warn "no systemd; tmux won't start at boot"; return 0; }
   log "Starting tmux at boot"
-  systemctl --user enable --now "$DOTFILES_DIR/systemd/tmux.service" \
-    || { warn "could not enable systemd/tmux.service"; return 0; }
+  systemctl --user enable --now "$DOTFILES_DIR/systemd/tmux-boot.service" \
+    || { warn "could not enable systemd/tmux-boot.service"; return 0; }
   [ "$(loginctl show-user "$USER" -p Linger --value 2>/dev/null)" = yes ] \
     || warn "tmux will start when you log in. Unless this machine logs in by itself, run: loginctl enable-linger"
 }

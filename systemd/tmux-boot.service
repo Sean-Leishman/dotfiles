@@ -1,6 +1,7 @@
 # Starts tmux at boot, where restore.conf restores the last layout and its agents. Turned on per machine:
 #   ./install.sh --only tmux-boot
 # It needs a login at boot: automatic login, or `loginctl enable-linger`.
+# Not called tmux.service: continuum disables a unit of that name each time tmux loads its config.
 [Unit]
 Description=tmux at boot, with its layout saved every 5 minutes
 
