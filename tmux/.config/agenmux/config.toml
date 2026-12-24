@@ -4,3 +4,9 @@ version = 1
 # Over SSH from Windows the cursor can flicker on every sidebar redraw. The shimmer on the row text causes
 # about 10 of the 15 redraws a second; the spinner and the blinking blocked icon need only the rest.
 animate_text = false
+
+[quick_launchers.lane]
+sequence = "oa"
+label = "agent lane"
+command = "agent-lane"
+working_directory = "selected"

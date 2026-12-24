@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# tmux-resurrect post-save hook: edit the save file so that a restore reopens agents' conversations.
+# Claude panes get their exact session. Codex and OpenCode sessions belong to a shared background server,
+# with nothing linking them to a pane, so those panes get the latest session in their folder.
+# Commands are replaced rather than extended, so that a restore never sends an opening prompt again.
+# Usage: tmux-resurrect-agents <save file>
+
+saved=$(
+    awk -F'\t' -v OFS='\t' '
+        FILENAME == ARGV[1] { session[$1] = $2; next }
+        FILENAME == ARGV[2] { claude[$2, $3, $4] = session[$1]; next }
+        # tmux-agents views another machine through a session like this, which would otherwise come back for good.
+        $1 == "grouped_session" { next }
+        $1 != "pane" { print; next }
+        # The agent sidebar would be restored as an empty shell.
+        $10 == "agenmux" { next }
+        $10 == "claude" { $11 = ":claude --resume " claude[$2, $3, $6]; sub(/ $/, "", $11) }
+        # Older tmux versions call Codex "node".
+        $10 == "codex" || $11 ~ /^:(node )?[^ ]*\/codex( |$)/ { $11 = ":codex resume --last" }
+        $10 == "opencode" { $11 = ":opencode --continue" }
+        { print }
+    ' <(for f in ~/.claude/sessions/*.json; do
+            # A crashed Claude leaves its file behind, and pane ids start again with each tmux server.
+            [[ -d /proc/$(basename "$f" .json) ]] &&
+                jq -r 'select(.kind == "interactive" and .tmux) | [(.tmux | sub(".*[.]"; "")), .sessionId] | @tsv' "$f"
+        done) \
+      <(tmux list-panes -a -F $'#{pane_id}\t#{session_name}\t#{window_index}\t#{pane_index}') \
+      "$1"
+) && printf '%s\n' "$saved" >"$1"

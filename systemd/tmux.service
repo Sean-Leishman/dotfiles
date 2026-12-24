@@ -1,0 +1,15 @@
+# Starts tmux at boot, where .tmux.conf restores the last layout and its agents. Per machine:
+#   systemctl --user enable --now ~/<this repo>/systemd/tmux.service
+# It needs a login at boot: automatic login, or `loginctl enable-linger`.
+[Unit]
+Description=tmux at boot, with its layout saved every 5 minutes
+
+[Service]
+# A login shell, for the PATH that key bindings and plugins run with. Then sh, as interactive zsh ignores the stop signal.
+# continuum saves only while someone is attached to tmux, which nobody is when lanes are started from another machine.
+ExecStart=/usr/bin/zsh -lic 'exec sh -c "tmux has-session || tmux new-session -d; while sleep 300; do tmux has-session && ~/.tmux/plugins/tmux-resurrect/scripts/save.sh quiet; done"'
+# Stopping or restarting this must not stop tmux and every agent in it.
+KillMode=process
+
+[Install]
+WantedBy=default.target
