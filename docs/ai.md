@@ -28,7 +28,7 @@ claude --name meta --autocompact 200k "be the meta thread for this project"
 ```
 
 For one of two, add the area: `"be the meta thread for this project's animation"`. It proposes a batch of tasks, each with a short name such as `ruck-fix`, and starts when you say go. The name is also the lane's, so the sidebar and the board show it.
-To stop, say "finish what's running, then stop". In between, you answer each task it hands you:
+To stop, say "finish what's running, then stop". In between, type `/pick-next` for a menu of what's finished and what to start next. Or answer in words:
 
 | You say | It does |
 |---|---|
@@ -76,6 +76,8 @@ and keeps running if the connection drops. The machine needs tmux, a signed-in a
 - **`done` refuses** if an agent is still working, if there are uncommitted edits, or if the lane has work that isn't in what the main checkout has checked out. A squash merge counts as unmerged. Ignored files in the lane are deleted.
 - **Dropping work** is by hand. git: `git worktree remove --force <dir>` and `git branch -D <lane>`. jj: `jj workspace forget <lane>`, then delete the folder.
 - **First lane in a repo:** Claude and Codex each ask once whether you trust it.
+
+`/pick-next` works in any project session. Outside a meta thread, the tasks you pick go on the Agent Board, where you start them.
 
 ## What's kept
 
