@@ -90,7 +90,8 @@ state_of() {
     if tmux capture-pane -pt "$1" | grep -qiE 'enter (to )?(confirm|continue|select|submit)|^ *[›❯] [0-9]+\. '; then
         echo blocked
     else
-        "$AGENMUX" list | awk -F'\t' -v pane="$1" '$1 == pane { print $4 }'
+        # "background" is a Claude that is free while its subagents or commands still run, so its lane isn't finished.
+        "$AGENMUX" list | awk -F'\t' -v pane="$1" '$1 == pane { print ($4 == "background" ? "working" : $4) }'
     fi
 }
 

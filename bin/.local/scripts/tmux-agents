@@ -3,16 +3,10 @@
 # so Enter straight away goes to the one that needs you; the preview is the agent's live screen.
 # Agents on machines where agent-lane has started a lane come after the ones here, however they were started;
 # picking one opens it in a new window over ssh.
-# States come from the agenmux tmux plugin. It calls a Claude with only background work left "working" (see its
-# agents/claude.conf); here that is "free+bg", since you can talk to it. Claude's footer offers "esc to interrupt" only while busy.
+# States come from the agenmux tmux plugin. Its "background" is "free+bg" here: you can talk to that Claude, but its
+# subagents or commands still run.
 
-agenmux='~/.tmux/plugins/agenmux/target/release/agenmux list | while IFS= read -r row; do
-    case $row in *[[:space:]]working[[:space:]]*)
-        tmux capture-pane -pt "${row%%[[:space:]]*}" | grep -E "^ *(⏵⏵|⏸).*· ↓ to manage" | grep -qv "esc to interrupt" &&
-            row=$(printf "%s\n" "$row" | sed "s/\tworking\t/\tfree+bg\t/") ;;
-    esac
-    printf "%s\n" "$row"
-done'
+agenmux='~/.tmux/plugins/agenmux/target/release/agenmux list'
 ssh='ssh -o BatchMode=yes -o ConnectTimeout=3'
 
 rows() {
@@ -22,7 +16,7 @@ rows() {
                 color[1] = 31; color[2] = 33; color[3] = 36; color[4] = 32 }
         # A pane is listed once per session its window is open in.
         $1 != current && !seen[$1]++ {
-            r = rank[$4]; sub(/\.[0-9]+$/, "", $2); name = $2
+            sub(/^background$/, "free+bg", $4); r = rank[$4]; sub(/\.[0-9]+$/, "", $2); name = $2
             # Elsewhere the folder says more than the window: for a lane it is the lane.
             if (host) { name = host " " $5; sub(/^[^ ]*@/, "", name) }
             print r, $1, sprintf("\033[%dm%-8s\033[0m %-20s %s", color[r], $4, name, $6), $2, name, host

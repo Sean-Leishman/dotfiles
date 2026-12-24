@@ -38,7 +38,12 @@ Scrollback is 25,000 lines. Closing a session's last window goes to the last-use
 ## Sidebar
 
 agenmux lists every session, window and pane, with each agent's state. Settings: `tmux/.config/agenmux/config.toml`.
-A Claude counts as working until its subagents and background commands finish too (`agents/claude.conf` there; `prefix r` applies changes to it).
+A Claude that is free while its subagents or background commands still run is a steady cyan `⠶`; it blinks green once they finish.
+
+It is installed from a [private copy](https://github.com/Sean-Leishman/agenmux) with two patches, so the machine needs an SSH key on GitHub.
+To take a new version of [the original](https://github.com/snirt/agenmux), run this in `~/.tmux/plugins/agenmux`, then `prefix r`, which rebuilds it:
+
+`git pull --no-rebase https://github.com/snirt/agenmux master && git push`
 
 Click a pane to jump to it, or a header to fold it. `Enter` jumps, `/` searches, `f` hides idle agents, `.` shows agents only, `oa` starts a [lane](ai.md#lanes), `?` lists the rest.
 

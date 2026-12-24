@@ -88,8 +88,9 @@ with tempfile.TemporaryDirectory() as tmp:
             else:
                 run("jj", "new", "one@", cwd=repo)
 
-            states.write_text(f"{pane} working\n")
-            check(f"{vcs}: done leaves a working agent alone", agent_lane("done", "one").returncode and lane.exists())
+            for state in "working", "background":
+                states.write_text(f"{pane} {state}\n")
+                check(f"{vcs}: done leaves a {state} agent alone", agent_lane("done", "one").returncode and lane.exists())
             states.write_text("")
 
             finished = agent_lane("done", "one")
