@@ -11,7 +11,7 @@ orchestrator: it proposes the split, waits for your go, briefs each lane and che
 
 To keep a project moving, ask for a "meta thread": it works through batches of `Todo.md` tasks you approve, two lanes at a
 time, and keeps each one on the Agent Board (`prefix B`), where you see what needs you. Each morning it also looks for new failures and issues, and
-starts on the bugs without asking. Nothing merges until you answer "accept T3"; "redo T3: why" sends it back.
+starts on the bugs without asking. Nothing merges until you answer "accept ruck-fix"; "redo ruck-fix: why" sends it back.
 The meta thread's window moves in with its lanes, and Claude lanes it starts are called `meta: <lane>`. A project can have two, each with its own area.
 
 ### Starting a meta thread
@@ -27,14 +27,14 @@ Then open the project (`prefix s`) and run:
 claude --name meta --autocompact 200k "be the meta thread for this project"
 ```
 
-For one of two, add the area: `"be the meta thread for this project's animation"`. It proposes a numbered batch, and starts when you say go.
+For one of two, add the area: `"be the meta thread for this project's animation"`. It proposes a batch of tasks, each with a short name such as `ruck-fix`, and starts when you say go. The name is also the lane's, so the sidebar and the board show it.
 To stop, say "finish what's running, then stop". In between, you answer each task it hands you:
 
 | You say | It does |
 |---|---|
-| "accept T3" | Merges the lane into the main checkout, runs the checks there, removes the lane, ticks the task and moves the card to Done. Doesn't push |
-| "redo T3: why" | Sends your words to the same agent, which carries on in the same lane |
-| "drop T3" | Throws the lane and its card away. If there's unmerged work, it says what and asks first |
+| "accept ruck-fix" | Merges the lane into the main checkout, runs the checks there, removes the lane, ticks the task and moves the card to Done. Doesn't push |
+| "redo ruck-fix: why" | Sends your words to the same agent, which carries on in the same lane |
+| "drop ruck-fix" | Throws the lane and its card away. If there's unmerged work, it says what and asks first |
 
 ### Keeping its context small
 
