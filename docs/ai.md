@@ -135,8 +135,8 @@ Everything is stowed from this repo unless it says otherwise.
 
 | In this repo | Live at | Configures |
 |---|---|---|
-| `bin/.local/scripts/agent-lane` | `~/.local/scripts/` | Lanes |
-| `bin/.local/scripts/tuicr-popup` | `~/.local/scripts/` | Diff review |
+| `bin/.local/scripts/agent-lane` | `~/.local/scripts/` | Lanes. A link: it and the `lanes` skill live in `~/Projects/brotty` |
+| `bin/.local/scripts/tuicr-popup` | `~/.local/scripts/` | Diff review. Also a link into `~/Projects/brotty` |
 | `bin/.local/scripts/agent-guard` | `~/.local/scripts/` | Claude hook: blocks or asks before destructive shell commands |
 | `codex/.codex/rules/guard.rules` | `~/.codex/rules/` | The same guard for Codex, by command prefix only |
 | `claude/.claude/CLAUDE.md` | `~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md` | Rules for every agent in every project |
@@ -158,6 +158,8 @@ Everything is stowed from this repo unless it says otherwise.
 2. Set `cleanupPeriodDays` in `~/.claude/settings.json` if 30 days is wrong.
 3. Add the cron lines: `0 1 * * 1-5 $HOME/.local/scripts/eod` and `0 2 * * * . $HOME/.profile; $HOME/.local/scripts/night-shift`.
 
+Lanes and diff review also need brotty cloned to `~/Projects/brotty`.
+
 If `/tuicr` is unknown in Claude, run `claude plugin install tuicr@dotfiles --scope user`.
 
-Tests: `python3 bin/.local/scripts/test_agent_lane.py` and `python3 bin/.local/scripts/test_agent_guard.py`.
+Tests: `python3 bin/.local/scripts/test_agent_guard.py`; the lanes' are in brotty (`python3 bin/test_agent_lane.py`).
