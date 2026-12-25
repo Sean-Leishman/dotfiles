@@ -31,6 +31,7 @@ To remove one later, run `stow -t ~ -D tmux-agents` in this repo, then restart t
 | `prefix [` | Scroll and copy: `v` selects, `Ctrl-v` selects a block, `y` copies |
 | `prefix C-s` / `prefix C-r` | Save / restore the layout by hand |
 | `prefix r` | Reload the config and restart an open sidebar |
+| `prefix A` | Answer what any Claude is asking, without leaving this pane: a number answers, `Enter` goes to its window. Needs brotty running |
 | `prefix P` / `prefix B` | Vault project status / agent board; need the Nordorn vault and brotty repos |
 
 Scrollback is 25,000 lines. Closing a session's last window goes to the last-used session instead of leaving tmux.

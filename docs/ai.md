@@ -55,7 +55,7 @@ A project can have two if each has its own area: `"be the meta thread for this p
 | "drop ruck-fix" | Throws the lane and its card away. If there's unmerged work, it says what and asks first |
 | "finish what's running, then stop" | Starts nothing new |
 
-If a lane asks a question, answer it in the lane's own window: the meta thread won't answer for you.
+If a lane asks a question, answer it with `prefix A` in tmux or at the top of brotty's page: the meta thread won't answer for you.
 `/decide` works in any other project session too. There, the tasks you pick become Queued cards.
 
 ### Keep its context small
